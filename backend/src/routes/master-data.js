@@ -3,9 +3,10 @@
 const express = require('express');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 const { listVehicleTypes, getGlobalGpsRadius, getGpsSharing, GPS_RADIUS_KEY, GPS_SHARING_KEY } = require('../services/master-data');
 const router = express.Router();
-const admin = [authenticate, requireRole('ADMIN')];
+const admin = [authenticate, requireRole('ADMIN'), authorizeArea('admin')];
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const route = handler => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
 const boolean = value => value === true || value === 1 || value === 'true';

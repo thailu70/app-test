@@ -547,6 +547,8 @@ router.get('/me', authenticate, async (req, res) => {
       return res.status(404).json({ success: false, error: 'User not found.' });
     }
 
+    const adminAccess = user.role === 'ADMIN' ? require('../services/admin-access') : null;
+    const adminRole = adminAccess ? await adminAccess.roleFor(req.user, DB) : null;
     res.json({
       success: true,
       user: {
@@ -556,6 +558,9 @@ router.get('/me', authenticate, async (req, res) => {
         phone: user.phone,
         email: user.email,
         status: user.status,
+        adminRole,
+        adminRoleLabel: adminRole ? adminAccess.ROLE_LABELS[adminRole] : null,
+        adminPermissions: adminRole ? (adminAccess.ROLE_PERMISSIONS[adminRole] || []) : [],
         licenseNumber: user.licenseNumber,
         companyName: user.companyName,
         assignedVehiclePlate: user.assignedVehiclePlate,

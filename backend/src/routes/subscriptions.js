@@ -3,6 +3,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 const { passengerAssignment, populatePassengerStopLocations } = require('../services/passenger-assignment');
 const { paymentTestsEnabled } = require('../services/payment-policy');
 const { resolveCommuteFare, saveSubscriptionTerms } = require('../services/commute-pricing');
@@ -530,7 +531,7 @@ router.post('/telebirr/pay', authenticate, requireRole('PASSENGER'), async (req,
  * GET /api/subscriptions/all
  * Admin route to list all commuter subscriptions
  */
-router.get('/all', authenticate, requireRole('ADMIN'), async (req, res) => {
+router.get('/all', authenticate, requireRole('ADMIN'), authorizeArea('subscriptions'), async (req, res) => {
   try {
     const list = await DB.prepare(`
       SELECT s.*, u.fullName as passengerName, u.phone as passengerPhone, r.name as routeName

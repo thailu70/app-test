@@ -3,6 +3,7 @@ const express = require('express');
 const { createMobilityTrafficLimits } = require('../services/public-transport-traffic');
 const QRCode = require('qrcode');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 const { operationalAccount } = require('../services/operational-onboarding');
 const { getMobilityService, MobilityError } = require('../services/mobility');
 const { createMobilityPushService, MobilityPushError } = require('../services/mobility-push');
@@ -56,7 +57,7 @@ function createMobilityRouter({ service = getMobilityService(), pushService, rat
     const demoNotice = presentation.synthetic ? `<p role="note" style="padding:14px;border:2px solid #9b5b12;background:#fff1d6;color:#713b00;border-radius:12px"><strong>SYNTHETIC DEMO</strong><br>${escape(presentation.warning)}</p>` : '';
     res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${presentation.synthetic ? "Passo synthetic demo pass" : "Passo boarding pass"}</title><style>body{margin:0;background:#fffaf2;color:#05273c;font:18px system-ui,sans-serif}main{max-width:440px;margin:24px auto;padding:28px;border-radius:28px;background:white;box-shadow:0 8px 32px #002c3410}h1{color:#007e78;margin:0}h2{font-size:24px}small{color:#516775}img{display:block;max-width:100%;margin:auto}dl{display:grid;grid-template-columns:1fr 1fr;gap:14px}dd{margin:0;font-weight:700}dt{color:#516775;font-size:14px}.number{font:700 20px monospace;color:#007e78;overflow-wrap:anywhere}</style><main><h1>PASSO</h1><small>Go Further, Together.</small>${demoNotice}<h2>${escape(trip.origin)} → ${escape(trip.destination)}</h2><p>${escape(new Date(trip.departureAt).toLocaleString('en-GB',{timeZone:'Africa/Addis_Ababa',dateStyle:'long',timeStyle:'short'}))} · Ethiopia time</p><dl><dt>Traveler<dd>${escape(p.name)}<dt>Seat<dd>${escape(p.seatNumber)}<dt>Vehicle<dd>${escape(trip.vehiclePlate)}<dt>Status<dd>${escape(p.status)}</dl><img src="${qr}" alt="Boarding QR code"><p class="number">${escape(p.ticketNumber)}</p><p>${presentation.synthetic ? escape(presentation.boardingInstruction) : "Show this QR code or ticket number to your assigned driver. Keep this private boarding pass safe."}</p></main></html>`);
   }));
-  router.use('/admin', authenticate, requireRole('ADMIN'));
+  router.use('/admin', authenticate, requireRole('ADMIN'), authorizeArea('mobility'));
   router.get('/admin/marketplace/push-status', asyncRoute(async (_req,res) => respond(res, push.health())));
   router.get('/admin/marketplace/settings',asyncRoute(async(_req,res)=>respond(res,await service.marketplace.settings())));
   router.put('/admin/marketplace/settings',asyncRoute(async(req,res)=>respond(res,await service.marketplace.updateSettings(req.user.id,req.body||{}))));

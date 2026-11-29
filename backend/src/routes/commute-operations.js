@@ -1,10 +1,11 @@
 const express = require('express');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 const { commuteRoute } = require('../services/commute-scope');
 const { getGlobalGpsRadius } = require('../services/master-data');
 const router = express.Router();
-router.use(authenticate, requireRole('ADMIN'));
+router.use(authenticate, requireRole('ADMIN'), authorizeArea('admin'));
 router.get('/routes/:id/departure-settings', async (req,res) => {
   try {
     const route = await DB.prepare(`SELECT * FROM routes WHERE id=? AND ${commuteRoute('')}`).get(req.params.id);

@@ -3,8 +3,11 @@ const router = express.Router();
 const crypto = require('crypto');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 const { verifySignedQrToken } = require('./subscriptions');
 const { commuteOperationalAccount: operationalAccount } = require('../services/operational-onboarding');
+const adminArea = area => (req, res, next) => String(req.user?.role || '').toUpperCase() === 'ADMIN'
+  ? authorizeArea(area)(req, res, next) : next();
 
 // Standard vehicle capacity limits
 const VEHICLE_TYPE_CAPACITIES = {
@@ -291,7 +294,7 @@ router.post('/scan', authenticate, requireRole('DRIVER'), operationalAccount, as
  * GET /api/checkins/recent
  * Retrieve recent boarding logs
  */
-router.get('/recent', authenticate, requireRole('ADMIN'), async (req, res) => {
+router.get('/recent', authenticate, requireRole('ADMIN'), authorizeArea('checkins'), async (req, res) => {
   try {
     const list = await DB.prepare(`
       SELECT c.*, v.plateNumber as vehiclePlate
@@ -312,7 +315,7 @@ router.get('/recent', authenticate, requireRole('ADMIN'), async (req, res) => {
  * GET /api/checkins/trip/:tripId
  * Get passenger list for a specific trip
  */
-router.get('/trip/:tripId', authenticate, requireRole('ADMIN', 'DRIVER'), operationalAccount, async (req, res) => {
+router.get('/trip/:tripId', authenticate, requireRole('ADMIN', 'DRIVER'), adminArea('checkins'), operationalAccount, async (req, res) => {
   try {
     const { tripId } = req.params;
     if (req.user.role !== 'ADMIN') {

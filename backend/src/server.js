@@ -133,7 +133,7 @@ app.get('/api/ready', async (req, res) => {
 });
 
 // Mount Route Modules
-app.get('/api/admin/system/resources', authenticate, requireRole('ADMIN'), (_req, res) => {
+app.get('/api/admin/system/resources', authenticate, requireRole('ADMIN'), require('./services/admin-access').requirePermission('settings.read'), (_req, res) => {
   res.set('Cache-Control', 'private, no-store');
   res.json({ success: true, resources: resourcePressure.getSnapshot() });
 });

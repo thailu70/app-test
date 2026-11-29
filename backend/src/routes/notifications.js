@@ -3,6 +3,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 
 /**
  * GET /api/notifications
@@ -41,7 +42,7 @@ router.get('/', authenticate, async (req, res) => {
  * POST /api/notifications/broadcast
  * Admin / Operator only: Dispatch service broadcast notification
  */
-router.post('/broadcast', authenticate, requireRole('ADMIN'), async (req, res) => {
+router.post('/broadcast', authenticate, requireRole('ADMIN'), authorizeArea('notifications'), async (req, res) => {
   try {
     const {
       title,

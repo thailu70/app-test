@@ -3,10 +3,11 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 const router = express.Router();
 
 // Isolated company invitation endpoint; existing admin routes remain unchanged.
-router.post('/companies/invite', authenticate, requireRole('ADMIN'), async (req, res) => {
+router.post('/companies/invite', authenticate, requireRole('ADMIN'), authorizeArea('admin'), async (req, res) => {
   try {
     const name = String(req.body.name || '').trim();
     if (name.length < 2) return res.status(400).json({ success: false, error: 'Company name is required.' });

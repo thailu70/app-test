@@ -3,6 +3,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 const { optionalPrincipal, commuteRoute } = require('../services/commute-scope');
 const { routeSearch } = require('../services/route-search');
 const { getRoutePricing } = require('../services/commute-pricing');
@@ -112,7 +113,7 @@ router.get('/:id', async (req, res) => {
  * POST /api/routes
  * Admin/Operator only: Create a new transit route with stops
  */
-router.post('/', authenticate, requireRole('ADMIN'), async (req, res) => {
+router.post('/', authenticate, requireRole('ADMIN'), authorizeArea('routes'), async (req, res) => {
   try {
     const {
       name,
@@ -196,7 +197,7 @@ router.post('/', authenticate, requireRole('ADMIN'), async (req, res) => {
  * PUT /api/routes/:id
  * Update route metadata and optionally replace the ordered stop list.
  */
-router.put('/:id', authenticate, requireRole('ADMIN'), async (req, res) => {
+router.put('/:id', authenticate, requireRole('ADMIN'), authorizeArea('routes'), async (req, res) => {
   try {
     const current = await DB.prepare(`SELECT * FROM routes WHERE id = ? AND COALESCE(companyId,'')='' AND COALESCE(routeType,'DAILY_COMMUTE')='DAILY_COMMUTE'`).get(req.params.id);
     if (!current) return res.status(404).json({ success: false, error: 'Route not found.' });
@@ -266,7 +267,7 @@ router.put('/:id', authenticate, requireRole('ADMIN'), async (req, res) => {
  * DELETE /api/routes/:id
  * Admin only: Delete route
  */
-router.delete('/:id', authenticate, requireRole('ADMIN'), async (req, res) => {
+router.delete('/:id', authenticate, requireRole('ADMIN'), authorizeArea('routes'), async (req, res) => {
   try {
     const principal = await optionalPrincipal(req);
     if(principal?.role==='COMPANY') return res.status(403).json({success:false,error:'Use your company route portal.'});

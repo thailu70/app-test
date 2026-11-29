@@ -3,8 +3,22 @@
 const express = require('express');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 const router = express.Router();
 const STALE_AFTER_SECONDS = 120;
+const adminArea = area => (req, res, next) => String(req.user?.role || '').toUpperCase() === 'ADMIN'
+  ? authorizeArea(area)(req, res, next) : next();
+
+router.get('/tracking/all', authenticate, requireRole('ADMIN'), authorizeArea('admin'), async (_req, res) => {
+  try {
+    const result = await require('../services/admin-fleet').allTracking();
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('[Fleet] unified admin tracking unavailable:', error.message);
+    res.status(500).json({ success: false, error: 'Could not load all-service driver GPS. Try again.' });
+  }
+});
 
 // SQLite stores UTC without an offset; PostgreSQL can return a Date object.
 function gpsTime(value) {
@@ -37,7 +51,7 @@ function locationView(row, active, now) {
 
 // Operators see their own fleet only. Never use vehicles.currentLat/currentLng:
 // those legacy columns contain seeded/default coordinates, not genuine GPS fixes.
-router.get('/tracking', authenticate, requireRole('ADMIN', 'COMPANY'), async (req, res) => {
+router.get('/tracking', authenticate, requireRole('ADMIN', 'COMPANY'), adminArea('admin'), async (req, res) => {
   try {
     const company = req.user.role === 'COMPANY';
     const companyId = company ? req.user.companyId : '';

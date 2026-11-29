@@ -3,6 +3,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { authorizeArea, adminUsers, changeRole, ROLE_KEYS, ROLE_LABELS, ROLE_PERMISSIONS } = require('../services/admin-access');
 const { adminScope } = require('../services/commute-scope');
 const { generateSignedQrToken } = require('./subscriptions');
 const { sendSms } = require('../services/afro-sms');
@@ -13,6 +14,7 @@ const { paymentTestsEnabled } = require('../services/payment-policy');
 const { initCommutePricingSchema, assignmentTerms, getRoutePricing, getRouteOffers,
   getSubscriptionTerms, saveSubscriptionTerms } = require('../services/commute-pricing');
 const phoneSmsGateway = require('../services/phone-sms-gateway');
+const adminRecords = require('../services/admin-records');
 
 // Call only after locking the selected vehicle: account closure uses this order.
 async function lockCommuteDriver(tx, id) {
@@ -27,7 +29,58 @@ async function lockCommuteDriver(tx, id) {
 /**
  * All endpoints here require ADMIN role
  */
-router.use(authenticate, requireRole('ADMIN'), adminScope);
+router.use(authenticate, requireRole('ADMIN'), adminScope, authorizeArea('admin'));
+
+router.get('/roles', async (_req, res) => {
+  const admins = await adminUsers(DB);
+  res.json({ success: true, admins, roles: ROLE_KEYS.map(key => ({ key, label: ROLE_LABELS[key], permissions: ROLE_PERMISSIONS[key] || [] })) });
+});
+router.patch('/users/:id/role', async (req, res) => {
+  try {
+    const result = await changeRole(req.user.id, String(req.params.id || '').slice(0, 100), req.body?.role, DB);
+    res.json({ success: true, admin: result, message: 'Administrator role updated.' });
+  } catch (error) {
+    res.status(error.status || 500).json({ success: false, error: error.status ? error.message : 'Could not update administrator role.' });
+  }
+});
+
+function csvCell(value) {
+  let text = value == null ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+const exportColumns = {
+  customers: [['full_name','Customer'],['phone','Phone'],['account_type','Account type'],['taxi_trips','Meter taxi trips'],['joined_at','First seen'],['last_trip_at','Last trip']],
+  taxi: [['service','Service'],['id','Trip ID'],['status','Status'],['origin','Pickup'],['destination','Destination'],['passenger_name','Passenger'],['passenger_phone','Passenger phone'],['driver_name','Driver'],['driver_phone','Driver phone'],['vehicle_plate','Vehicle'],['fareEtb','Fare ETB'],['distanceKm','Distance km'],['created_at','Created'],['started_at','Started'],['completed_at','Completed']],
+  cargo: [['id','Request ID'],['service','Service'],['status','Status'],['origin','Pickup'],['destination','Destination'],['travel_date','Requested date'],['customer_name','Customer'],['customer_phone','Customer phone'],['vehicle_type','Vehicle type'],['details','Details'],['quote_etb','Quoted ETB'],['driver_name','Driver'],['driver_phone','Driver phone'],['vehicle_plate','Vehicle plate'],['created_at','Created']],
+  group: [['id','Record ID'],['service','Record type'],['status','Status'],['origin','Departure'],['destination','Destination'],['travel_date','Travel date'],['customer_name','Customer'],['customer_phone','Customer phone'],['people','People / seats'],['vehicle_type','Vehicle type'],['details','Details'],['quote_etb','Fare / quote ETB'],['driver_name','Driver'],['driver_phone','Driver phone'],['vehicle_plate','Vehicle plate'],['created_at','Created']]
+};
+async function recordRows(req, limit = null) {
+  const kind = String(req.params.kind || '').replace(/\.csv$/i, '').toLowerCase();
+  const result = await adminRecords.list(kind, { ...req.query, limit: limit || req.query.limit });
+  return { kind, result };
+}
+router.get('/records/:kind', async (req, res) => {
+  try {
+    const { kind, result } = await recordRows(req);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ success: true, kind, ...result });
+  } catch (error) { res.status(error.status || 500).json({ success: false, error: error.status ? error.message : 'Could not load records.' }); }
+});
+router.get('/exports/:kind', async (req, res) => {
+  try {
+    const { kind, result } = await recordRows(req, 20000);
+    const columns = exportColumns[kind];
+    if (!columns) return res.status(404).json({ success: false, error: 'Unknown export type.' });
+    const csv = [columns.map(([, label]) => csvCell(label)).join(','), ...result.rows.map(row => columns.map(([key]) => csvCell(row[key])).join(','))].join('\r\n');
+    await DB.prepare('INSERT INTO audit_logs(action,userId,role,details) VALUES(?,?,?,?)')
+      .run('ADMIN_DATA_EXPORT', req.user.id, 'ADMIN', JSON.stringify({ kind, exportedRows: result.rows.length, totalMatches: result.total, cappedAt: 20000 }));
+    res.set('Cache-Control', 'private, no-store');
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="passo-${kind}-${new Date().toISOString().slice(0,10)}.csv"`);
+    res.send('\ufeff' + csv);
+  } catch (error) { res.status(error.status || 500).json({ success: false, error: error.status ? error.message : 'Could not export records.' }); }
+});
 
 router.get('/features', (_req, res) => {
   res.json({

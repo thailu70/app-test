@@ -2,6 +2,7 @@
 const express = require("express");
 const rateLimit = require("express-rate-limit");
 const { authenticate, requireRole } = require("../middleware/auth");
+const { authorizeArea } = require("../services/admin-access");
 const { RideError, getRidesService } = require("../services/rides");
 function createRidesRouter({ service = getRidesService() } = {}) {
   const router = express.Router(),
@@ -101,7 +102,7 @@ function createRidesRouter({ service = getRidesService() } = {}) {
             ? gpsLimit(req, res, next)
             : accountWriteLimit(req, res, next),
     ],
-    admin = [authenticate, requireRole("ADMIN")];
+    admin = [authenticate, requireRole("ADMIN"), authorizeArea('rides')];
   router.post('/push-token', authenticate, requireRole('DRIVER', 'PASSENGER'), accountWriteLimit,
     asyncRoute(async (req, res) => respond(res, await require('../services/mobility-push').getMobilityPushService().registerRideAccount(req.user, req.body || {}))));
   router.delete('/push-token', authenticate, requireRole('DRIVER', 'PASSENGER'), accountWriteLimit,

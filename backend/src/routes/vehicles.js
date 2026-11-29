@@ -3,6 +3,7 @@ const router = express.Router();
 const { DB } = require('../db');
 const { authenticate, requireRole, resolveActivePrincipal } = require('../middleware/auth');
 const { passengerAssignment } = require('../services/passenger-assignment');
+const { authorizeArea } = require('../services/admin-access');
 
 const driverLastGpsTime = new Map();
 
@@ -259,7 +260,7 @@ router.get('/:id', async (req, res) => {
  * PATCH /api/vehicles/:id/type
  * Driver or Admin: Update vehicle type and enforce passenger limit
  */
-router.patch('/:id/type', authenticate, requireRole('ADMIN'), async (req, res) => {
+router.patch('/:id/type', authenticate, requireRole('ADMIN'), authorizeArea('vehicles'), async (req, res) => {
   try {
     const { capacityLimit } = req.body;
     const vehicleType = String(req.body.vehicleType || '').trim().toUpperCase();

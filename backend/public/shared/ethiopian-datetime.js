@@ -15,6 +15,9 @@
   const minuteFormatter = new Intl.DateTimeFormat('en-GB', {
     timeZone: ZONE, minute: '2-digit'
   });
+  const calendarPartsFormatter = new Intl.DateTimeFormat('en-ET-u-ca-ethiopic-nu-latn', {
+    timeZone: ZONE, year: 'numeric', month: 'numeric', day: 'numeric'
+  });
 
   function asDate(value) {
     if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
@@ -30,7 +33,12 @@
       if (Number.isNaN(date.getTime()) || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
       return date;
     }
-    const date = new Date(raw);
+    // SQLite timestamps are UTC text without a timezone suffix. Parse them as
+    // UTC instead of the viewer's device timezone so EAT date and clock labels
+    // stay consistent in the admin portal.
+    const timestamp = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw)
+      ? raw.replace(' ', 'T') + 'Z' : raw;
+    const date = new Date(timestamp);
     return Number.isNaN(date.getTime()) ? null : date;
   }
 
@@ -85,5 +93,19 @@
     return formatted === '—' ? '—' : 'Updated ' + formatted;
   }
 
-  return Object.freeze({ formatDate, formatClock, formatTimestamp, formatUpdated });
+  function toGregorianDate(year, month, day) {
+    const y=Number(year),m=Number(month),d=Number(day);
+    if(!Number.isInteger(y)||!Number.isInteger(m)||!Number.isInteger(d)||y<1||m<1||m>13||d<1||d>30) return null;
+    const base=y+7,start=new Date(Date.UTC(base,7,25,12));
+    for(let offset=0;offset<410;offset++){
+      const candidate=new Date(start.getTime()+offset*86400000),parts=Object.fromEntries(calendarPartsFormatter.formatToParts(candidate).map(part=>[part.type,part.value]));
+      if(Number(parts.year)===y&&Number(parts.month)===m&&Number(parts.day)===d){
+        const g=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(candidate).map(part=>[part.type,part.value]));
+        return g.year&&g.month&&g.day?g.year+'-'+g.month+'-'+g.day:null;
+      }
+    }
+    return null;
+  }
+
+  return Object.freeze({ formatDate, formatClock, formatTimestamp, formatUpdated, toGregorianDate });
 });

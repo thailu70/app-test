@@ -10,6 +10,7 @@
   let applicationsCleanup = null;
   let mobilityCleanup = null;
   let ridesCleanup = null;
+  let recordsCleanup = null;
   let routeEditor = null;
   let departureAreaController = null;
   let routeEditRequest = 0;
@@ -21,7 +22,9 @@
     applications: ["Applications", "Review new driver and company applications from the public registration portal."],
     mobility: ["Group travel & cargo", "Review proposed group trips and assign drivers to private travel and cargo requests."],
     rides: ["Taxi & shared rides", "Configure taxi fares, approve drivers and vehicles, and support shared seat journeys."],
-    gps: ["Driver GPS", "Live and last reported GPS locations for daily commute drivers."],
+    records: ["Customers & service records", "Search customers and expand meter taxi, group travel and cargo records. Export filtered records for Excel."],
+    "admin-access": ["Admin access", "Assign role-based access to trusted administrators. Every change is recorded."],
+    gps: ["Driver GPS", "Live and last-known positions across every RoutePass transport service."],
     companies: ["Company access", "Invite transport companies and issue one-time registration codes."],
     routes: ["Manage routes", "Create, edit, activate and deactivate RoutePass transit routes."],
     vehicles: ["Vehicles", "Fleet availability and current assignments."],
@@ -157,6 +160,11 @@
     $("#app-view").hidden = false;
     $("#admin-name").textContent = state.user?.fullName || state.user?.phone || "Administrator";
     $("#avatar").textContent = (state.user?.fullName || "A").slice(0, 1).toUpperCase();
+    $("#admin-role").textContent = state.user?.adminRoleLabel || state.user?.adminRole || "Administrator";
+    const permissions = state.user?.adminPermissions || [];
+    $$("[data-permission]").forEach(button => {
+      button.hidden = !permissions.includes("*") && !permissions.includes(button.dataset.permission);
+    });
   }
   function toast(message, isError = false) {
     const el = $("#toast");
@@ -180,6 +188,8 @@
     mobilityCleanup = null;
     ridesCleanup?.();
     ridesCleanup = null;
+    recordsCleanup?.();
+    recordsCleanup = null;
     renderRevision++;
     sessionStorage.removeItem(TOKEN_KEY);
     state.token = "";
@@ -614,6 +624,8 @@
     mobilityCleanup = null;
     ridesCleanup?.();
     ridesCleanup = null;
+    recordsCleanup?.();
+    recordsCleanup = null;
     const title = labels[state.view] || labels.overview;
     $("#page-title").textContent = title[0];
     $$(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.view === state.view));
@@ -621,12 +633,14 @@
     try {
       let html;
       switch (view) {
-        case "gps": html = pageHeader("Driver GPS", "Track your daily commute fleet. Company intercity vehicles are visible only to their company.") + '<section class="card section-card"><div id="admin-fleet-map"></div></section>'; break;
+        case "gps": html = pageHeader("Driver GPS", "See live active-trip positions and last-known GPS across daily commute, taxi, shared taxi, group, cargo and intercity.") + '<section class="card section-card"><div id="admin-fleet-map"></div></section>'; break;
         case "reports": html = pageHeader("Performance reports", "Daily, weekly and monthly commute performance. Admin grants are excluded from revenue."); break;
         case "drivers": html = await renderDrivers(); break;
         case "applications": html = pageHeader("Driver & company applications", "Registration is open. Driver phone verification is optional for now; required documents and approval still apply.") + window.PassoApplications.markup(); break;
         case "mobility": html = pageHeader("Group travel & cargo", "Approve driver-proposed group trips, or assign an approved driver and vehicle to customer requests.") + window.PassoMobilityAdmin.markup(); break;
         case "rides": html = pageHeader("Taxi & shared rides", "Set fares before enabling new bookings. Shared fees apply once per vehicle trip.") + window.PassoRidesAdmin.markup(); break;
+        case "records": html = pageHeader("Customers & service records", "Filter by date, inspect complete service details, and export the matching records for Excel.") + window.PassoAdminRecords.markup(); break;
+        case "admin-access": html = await renderAdminAccess(); break;
         case "companies": html = await renderCompanyAccess(); break;
         case "routes": html = await renderRoutes(); break;
         case "vehicles": html = await renderVehicles(); break;
@@ -646,6 +660,10 @@
           container: $("#rides-admin-panel"), api,
           isActive: () => state.view === "rides" && Boolean(state.token) && revision === renderRevision
         });
+      }
+      if (view === "records" && window.PassoAdminRecords) {
+        recordsCleanup = window.PassoAdminRecords.mount({ container: $("#admin-records-panel"), api, token: () => state.token, permissions: state.user?.adminPermissions || [],
+          isActive: () => state.view === "records" && Boolean(state.token) && revision === renderRevision });
       }
       if (view === "mobility" && window.PassoMobilityAdmin) {
         mobilityCleanup = window.PassoMobilityAdmin.mount({
@@ -673,7 +691,7 @@
         });
       }
       if (view === "gps" && window.RoutepassFleetMap) {
-        fleetMapCleanup = window.RoutepassFleetMap.mount({ container: $("#admin-fleet-map"), apiUrl: "/api/fleet/tracking", token: state.token });
+        fleetMapCleanup = window.RoutepassFleetMap.mount({ container: $("#admin-fleet-map"), apiUrl: "/api/fleet/tracking/all", token: state.token });
       }
       if ((state.view === "overview" || state.view === "reports") && window.RoutepassReports) {
         $("#page-content").insertAdjacentHTML('beforeend', window.RoutepassReports.markup());
@@ -962,6 +980,47 @@
       await renderView();
     } catch (error) { toast(error.message, true); button.disabled = false; }
   }
+  async function renderAdminAccess() {
+    const response = await api('/api/admin/roles');
+    const roles = asArray(response, 'roles');
+    const admins = asArray(response, 'admins');
+    const body = admins.map(admin => {
+      const current = admin.adminRole || 'LEGACY_ADMIN';
+      const selected = current === 'LEGACY_ADMIN'
+        ? '<option value="" selected disabled>Unassigned · existing access retained</option>'
+        : '';
+      const roleOptions = roles.map(role => '<option value="' + esc(role.key) + '"' + (role.key === current ? ' selected' : '') + '>' + esc(role.label) + '</option>').join('');
+      const disabled = String(admin.id) === String(state.user?.id) ? ' disabled aria-label="Your current role"' : '';
+      return '<tr><td><strong>' + esc(admin.fullName) + '</strong><small>' + esc(admin.email || admin.phone) + '</small></td>' +
+        '<td>' + esc(admin.status) + '</td><td><span class="role-pill">' + esc(admin.roleLabel || current) + '</span></td><td>' +
+        '<select data-admin-role-user="' + esc(admin.id) + '" data-current-role="' + esc(current === 'LEGACY_ADMIN' ? '' : current) + '"' + disabled + '>' + selected + roleOptions + '</select></td></tr>';
+    }).join('');
+    const descriptions = [
+      ['Operations Admin','Drivers, applications, routes, vehicles, complaints and operations.'],
+      ['Dispatcher','Live fleet and current trip dispatch.'],
+      ['Customer Support','Customer records, trips and complaints.'],
+      ['Finance Admin','Payments and filtered financial exports.'],
+      ['Read-only Auditor','Reports, records and audit history without write access.']
+    ].map(([name, description]) => '<div class="role-card"><strong>' + esc(name) + '</strong><span>' + esc(description) + '</span></div>').join('');
+    return pageHeader('Administrator roles', 'Your current account is the Super Admin. Assign another administrator only the access they need.') +
+      '<section class="card section-card admin-access-panel"><div class="section-title"><div><h3>Administrator accounts</h3><p>Role changes apply to admin API actions and are written to the audit log. Existing unassigned accounts keep their prior access until you choose a role.</p></div></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>Administrator</th><th>Account status</th><th>Current role</th><th>Change role</th></tr></thead><tbody>' +
+      (body || '<tr><td colspan="4">No administrator accounts found.</td></tr>') + '</tbody></table></div>' +
+      '<div class="role-grid">' + descriptions + '</div><p class="form-message" id="role-save-message" role="status" hidden></p>' +
+      '<p class="role-safety-note">The last Super Admin cannot be downgraded. Assign another Super Admin first. This protects the portal from accidental lockout.</p></section>';
+  }
+  async function updateAdminRole(select) {
+    const prior = select.dataset.currentRole || '';
+    if (!select.value) return;
+    select.disabled = true;
+    try {
+      await api('/api/admin/users/' + encodeURIComponent(select.dataset.adminRoleUser) + '/role', {
+        method: 'PATCH', body: JSON.stringify({ role: select.value })
+      });
+      toast('Administrator access updated.');
+      await renderView();
+    } catch (error) { toast(error.message, true); select.value = prior; select.disabled = false; }
+  }
   async function signIn(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -976,8 +1035,9 @@
       });
       if (!result.user || result.user.role !== "ADMIN") throw new Error("This account does not have administrator access.");
       state.token = result.token;
-      state.user = result.user;
       sessionStorage.setItem(TOKEN_KEY, state.token);
+      const profile = await api('/api/auth/me');
+      state.user = profile.user || result.user;
       showApp();
       await renderView();
     } catch (error) { showLogin(error.message); }
@@ -1012,6 +1072,10 @@
     if (toggleRouteButton) { toggleRoute(toggleRouteButton); return; }
     const complaintButton = event.target.closest("[data-complaint-id]");
     if (complaintButton) changeComplaint(complaintButton);
+  });
+  document.addEventListener('change', event => {
+    const roleSelect = event.target.closest('[data-admin-role-user]');
+    if (roleSelect) updateAdminRole(roleSelect);
   });
   $("#login-form").addEventListener("submit", signIn);
   $("#logout-button").addEventListener("click", () => logout());
