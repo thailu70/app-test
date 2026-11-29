@@ -3,6 +3,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const { authenticate, requireRole, verifyToken, JWT_SECRET } = require('../middleware/auth');
+const { authorizeArea } = require('../services/admin-access');
 const { createOnboardingService, initOnboardingSchema, OnboardingError, MAX_DOCUMENT_BYTES, REQUIRED } = require('../services/onboarding');
 const { sessionIsCurrent } = require('../services/account-sessions');
 const { commuteSuggestions, commuteQuote, CommuteQuoteError } = require('../services/commute-quote');
@@ -30,7 +31,10 @@ function createOnboardingRouter({ service = createOnboardingService(), rateLimit
     res.json(await issue(await service.login(req.body || {})));
   }));
   router.post('/login-otp', loginLimit, asyncRoute(async (req, res) => res.json(await issue(await service.loginWithOtp(req.body || {})))));
-  const reviewGuard = [authenticate, requireRole('ADMIN', 'COMPANY')];
+  const adminReviewAccess = (req, res, next) => req.user?.role === 'ADMIN'
+    ? authorizeArea('admin')(req, res, next)
+    : next();
+  const reviewGuard = [authenticate, requireRole('ADMIN', 'COMPANY'), adminReviewAccess];
   const target = req => {
     const role = String(req.params.role || '').toUpperCase();
     if (!REQUIRED[role]) throw new OnboardingError(404, 'Application unavailable.');

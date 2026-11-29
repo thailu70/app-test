@@ -7,8 +7,9 @@
   'use strict';
 
   const ROOT = '/api/mobility/admin';
-  const terminal = row => ['REJECTED', 'COMPLETED'].includes(row.status);
+  const terminal = row => ['REJECTED', 'COMPLETED', 'CANCELLED'].includes(row.status);
   const assignable = row => ['REQUESTED', 'ASSIGNED'].includes(row.status);
+  const resolvable = row => ['AWAITING_CONFIRMATION', 'DISPUTED'].includes(row.status);
   const titleCase = value => String(value || 'Unknown').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
   function money(value) {
     const number = Number(value);
@@ -178,6 +179,15 @@
       } else if (mode === 'trips' && row.status === 'APPROVED') {
         const form = node('form', undefined, 'mobility-form'); noteField(form);
         form.append(node('p', 'Existing bookings and the approved fare are retained. A trip can be cancelled only if it has no paid or pending provider payments.', 'mobility-help'), button('Cancel unpaid trip', 'CANCEL', 'btn btn-danger')); detail.append(form);
+      } else if (mode !== 'trips' && resolvable(row)) {
+        const form = node('form', undefined, 'mobility-form');
+        noteField(form);
+        form.append(node('p', row.status === 'DISPUTED'
+          ? 'Review the customer’s report and the trip details. Completing captures the held service fee; cancelling releases it.'
+          : 'The driver marked this service complete, but customer confirmation is still pending. Resolve the booking and its held service fee here.', 'mobility-help'));
+        const actions = node('div', undefined, 'form-actions');
+        actions.append(button('Confirm service complete', 'RESOLVE_COMPLETE', 'btn btn-primary'), button('Cancel & release fee', 'RESOLVE_CANCEL', 'btn btn-danger'));
+        form.append(actions); detail.append(form);
       } else if (mode !== 'trips' && assignable(row)) {
         const form = node('form', undefined, 'mobility-form'); form.dataset.form = 'assign';
         const driver = field(form, 'Driver', 'select', 'mobility-driver', { required: true });
@@ -196,7 +206,8 @@
         if (!options.drivers.length) form.append(node('p', 'No eligible approved drivers are available for this service yet.', 'mobility-warning'));
         const actions = node('div', undefined, 'form-actions');
         actions.append(button(row.status === 'ASSIGNED' ? 'Update assignment' : 'Assign driver & vehicle', 'assign', 'btn btn-primary'));
-        if (row.status === 'ASSIGNED') actions.append(button('Mark completed', 'COMPLETED'));
+        if (row.status === 'ASSIGNED' && !row.marketplaceBooking) actions.append(button('Mark completed', 'COMPLETED'));
+        if (row.status === 'ASSIGNED' && row.marketplaceBooking) form.append(node('p', 'This booking has a customer-selected driver quote. Use the resolution controls after the driver reports completion.', 'mobility-help'));
         actions.append(button('Reject request', 'REJECTED', 'btn btn-danger')); form.append(actions); detail.append(form);
       } else {
         detail.append(node('p', terminal(row) ? 'This record is closed.' : 'This trip has already been reviewed. Existing bookings and the approved fare are retained.', 'mobility-help'));
@@ -232,7 +243,7 @@
       revision++; for (const controller of requests) controller.abort();
       mode = next; rows = []; selectedId = null; options = { drivers: [], vehicles: [] }; loading = false;
       find('search').value = ''; find('status').replaceChildren(node('option', 'All statuses')); find('status').firstChild.value = '';
-      const statuses = next === 'trips' ? ['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'BOARDING', 'COMPLETED', 'CANCELLED'] : ['REQUESTED', 'ASSIGNED', 'REJECTED', 'COMPLETED'];
+      const statuses = next === 'trips' ? ['PENDING_REVIEW', 'APPROVED', 'REJECTED', 'BOARDING', 'COMPLETED', 'CANCELLED'] : ['REQUESTED', 'ASSIGNED', 'AT_PICKUP', 'LOADED', 'IN_TRANSIT', 'AT_DESTINATION', 'AWAITING_CONFIRMATION', 'DISPUTED', 'REJECTED', 'COMPLETED', 'CANCELLED'];
       for (const status of statuses) { const item = node('option', titleCase(status)); item.value = status; find('status').append(item); }
       for (const name of ['trips', 'group', 'cargo']) {
         find('tab-' + name).setAttribute('aria-selected', String(name === mode));
@@ -251,6 +262,12 @@
         if (action === 'CANCEL' ? row.status !== 'APPROVED' : row.status !== 'PENDING_REVIEW' || !['APPROVE', 'REJECT'].includes(action)) return;
         path = '/trips/' + encodeURIComponent(row.id) + '/review'; body = { decision: action, note };
       } else {
+        if (action === 'RESOLVE_COMPLETE' || action === 'RESOLVE_CANCEL') {
+          if (!resolvable(row)) return;
+          if (!note) return message('Add a short resolution note before saving.', true);
+          path = '/marketplace/requests/' + encodeURIComponent(row.id) + '/resolve';
+          body = { action: action === 'RESOLVE_COMPLETE' ? 'COMPLETE' : 'CANCEL', note };
+        } else {
         if (!assignable(row)) return;
         if (action === 'assign') {
           const driverId = container.querySelector('#mobility-driver').value, vehicleId = container.querySelector('#mobility-vehicle').value;
@@ -259,9 +276,11 @@
             return message('Choose an approved driver and a vehicle assigned to that driver.', true);
           if (quote && (!Number.isFinite(Number(quote)) || Number(quote) <= 0 || Number(quote) > 10000000)) return message('Enter a quote greater than zero and no more than ETB 10,000,000.', true);
           path = '/requests/' + encodeURIComponent(row.id) + '/assign'; body = { driverId, vehicleId, note }; if (quote) body.quoteEtb = Number(quote);
-        } else if (action === 'REJECTED' || (action === 'COMPLETED' && row.status === 'ASSIGNED')) {
+        } else if (action === 'REJECTED' || (action === 'COMPLETED' && row.status === 'ASSIGNED' && !row.marketplaceBooking)) {
+          if (!note) return message(action === 'COMPLETED' ? 'Add a completion note before closing this request.' : 'Add a reason before rejecting this request.', true);
           path = '/requests/' + encodeURIComponent(row.id) + '/status'; body = { status: action, note };
         } else return;
+        }
       }
       saving = true; setBusy(); message('Saving…');
       try {

@@ -64,3 +64,8 @@
   margin-top: 8px;
   line-height: 1.7;
 }
+
+.brand-logo{display:block;width:178px;height:auto;object-fit:contain;background:#fff;border-radius:10px;padding:4px 6px}.brand-login .brand-logo{width:208px}.brand-login{align-items:flex-start}.brand-login>div{padding-top:8px}.brand small{font-size:9px;letter-spacing:.15em;color:inherit}.admin-access-panel .section-title p{max-width:720px;line-height:1.55}.admin-access-panel #admin-create-form{padding:18px 20px 20px}.admin-access-panel #admin-create-form .driver-form-grid{align-items:start}.admin-access-panel #admin-create-form .form-actions{margin-top:16px}.admin-access-panel #admin-create-message{margin-bottom:0}.admin-access-panel .role-pill{max-width:none;white-space:nowrap}.admin-access-panel select:focus,.admin-access-panel input:focus{outline:2px solid #087f6840;outline-offset:1px}
+.admin-account-actions{display:flex;align-items:center;gap:8px}.admin-account-actions .btn-small{min-height:30px;padding:5px 9px;font-size:10px}.account-status{display:inline-flex;align-items:center;padding:5px 8px;border-radius:999px;font-size:9px;font-weight:800}.account-status.active{background:#e2f7ec;color:#08774c}.account-status.suspended{background:#ffebe9;color:#af2b21}.admin-access-panel [data-admin-status-user]{white-space:nowrap}
+@media(max-width:740px){.sidebar .brand{align-items:center}.sidebar .brand-logo{width:145px}.brand-login .brand-logo{width:184px}.admin-access-panel #admin-create-form{padding:15px}.role-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){.role-grid{grid-template-columns:1fr}.admin-access-panel table{min-width:620px}}

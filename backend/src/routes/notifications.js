@@ -9,7 +9,9 @@ const { authorizeArea } = require('../services/admin-access');
  * GET /api/notifications
  * Fetch notifications filtered by caller's role
  */
-router.get('/', authenticate, async (req, res) => {
+router.get('/', authenticate, (req, res, next) => req.user?.role === 'ADMIN'
+  ? authorizeArea('notifications')(req, res, next)
+  : next(), async (req, res) => {
   try {
     const role = req.user.role;
     if(req.user.role==='COMPANY'||req.user.companyId)return res.json({success:true,count:0,notifications:[]});

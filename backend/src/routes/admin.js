@@ -3,7 +3,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const { DB } = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { authorizeArea, adminUsers, changeRole, ROLE_KEYS, ROLE_LABELS, ROLE_PERMISSIONS } = require('../services/admin-access');
+const { authorizeArea, adminUsers, createAdmin, changeRole, setAdminStatus, ROLE_KEYS, ROLE_LABELS, ROLE_PERMISSIONS } = require('../services/admin-access');
 const { adminScope } = require('../services/commute-scope');
 const { generateSignedQrToken } = require('./subscriptions');
 const { sendSms } = require('../services/afro-sms');
@@ -35,12 +35,31 @@ router.get('/roles', async (_req, res) => {
   const admins = await adminUsers(DB);
   res.json({ success: true, admins, roles: ROLE_KEYS.map(key => ({ key, label: ROLE_LABELS[key], permissions: ROLE_PERMISSIONS[key] || [] })) });
 });
+router.post('/users', async (req, res) => {
+  try {
+    const admin = await createAdmin(req.user.id, req.body || {}, DB);
+    res.status(201).json({ success: true, admin, message: 'Administrator account created with the selected role.' });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, error: error.message });
+    if (error.code === '23505' || error.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ success: false, error: 'An account already uses this phone number.' });
+    console.error('[Admin] administrator account creation failed:', error.code || error.name || 'Error');
+    res.status(500).json({ success: false, error: 'Could not create administrator account.' });
+  }
+});
 router.patch('/users/:id/role', async (req, res) => {
   try {
     const result = await changeRole(req.user.id, String(req.params.id || '').slice(0, 100), req.body?.role, DB);
     res.json({ success: true, admin: result, message: 'Administrator role updated.' });
   } catch (error) {
     res.status(error.status || 500).json({ success: false, error: error.status ? error.message : 'Could not update administrator role.' });
+  }
+});
+router.patch('/users/:id/status', async (req, res) => {
+  try {
+    const result = await setAdminStatus(req.user.id, String(req.params.id || '').slice(0, 100), req.body?.status, DB);
+    res.json({ success: true, admin: result, message: result.status === 'SUSPENDED' ? 'Administrator access suspended.' : 'Administrator account reactivated.' });
+  } catch (error) {
+    res.status(error.status || 500).json({ success: false, error: error.status ? error.message : 'Could not update administrator account status.' });
   }
 });
 

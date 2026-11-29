@@ -708,6 +708,8 @@
       }
       const companyInviteForm = $("#company-invite-form");
       if (companyInviteForm) companyInviteForm.addEventListener("submit", createCompanyInvite);
+      const adminCreateForm = $("#admin-create-form");
+      if (adminCreateForm) adminCreateForm.addEventListener("submit", createAdminAccount);
       const afroSmsForm = $("#afro-sms-form");
       if (afroSmsForm) afroSmsForm.addEventListener("submit", saveAfroSms);
       const pilotSmsForm = $("#pilot-sms-form");
@@ -984,34 +986,75 @@
     const response = await api('/api/admin/roles');
     const roles = asArray(response, 'roles');
     const admins = asArray(response, 'admins');
+    const assignableRoles = roles.filter(role => role.key !== 'SUPER_ADMIN');
+    const hasOtherActiveSuperAdmin = admins.some(admin => String(admin.id) !== String(state.user?.id) && admin.adminRole === 'SUPER_ADMIN' && admin.status === 'ACTIVE');
     const body = admins.map(admin => {
       const current = admin.adminRole || 'LEGACY_ADMIN';
       const selected = current === 'LEGACY_ADMIN'
-        ? '<option value="" selected disabled>Unassigned · existing access retained</option>'
+        ? '<option value="" selected disabled>Choose a role to unlock this account</option>'
         : '';
       const roleOptions = roles.map(role => '<option value="' + esc(role.key) + '"' + (role.key === current ? ' selected' : '') + '>' + esc(role.label) + '</option>').join('');
-      const disabled = String(admin.id) === String(state.user?.id) ? ' disabled aria-label="Your current role"' : '';
+      const isSelf = String(admin.id) === String(state.user?.id);
+      const disabled = isSelf && !hasOtherActiveSuperAdmin ? ' disabled aria-label="Keep another active Super Admin before changing your role"' : '';
+      const statusAction = admin.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+      const statusLabel = statusAction === 'ACTIVE' ? 'Restore access' : 'Suspend access';
       return '<tr><td><strong>' + esc(admin.fullName) + '</strong><small>' + esc(admin.email || admin.phone) + '</small></td>' +
-        '<td>' + esc(admin.status) + '</td><td><span class="role-pill">' + esc(admin.roleLabel || current) + '</span></td><td>' +
+        '<td><div class="admin-account-actions"><span class="account-status ' + (admin.status === 'ACTIVE' ? 'active' : 'suspended') + '">' + esc(admin.status) + '</span>' +
+        '<button type="button" class="btn btn-ghost btn-small" data-admin-status-user="' + esc(admin.id) + '" data-next-status="' + statusAction + '"' + (isSelf ? ' disabled aria-label="Your account cannot be suspended here"' : '') + '>' + statusLabel + '</button></div></td><td><span class="role-pill">' + esc(admin.roleLabel || current) + '</span></td><td>' +
         '<select data-admin-role-user="' + esc(admin.id) + '" data-current-role="' + esc(current === 'LEGACY_ADMIN' ? '' : current) + '"' + disabled + '>' + selected + roleOptions + '</select></td></tr>';
     }).join('');
     const descriptions = [
-      ['Operations Admin','Drivers, applications, routes, vehicles, complaints and operations.'],
-      ['Dispatcher','Live fleet and current trip dispatch.'],
-      ['Customer Support','Customer records, trips and complaints.'],
-      ['Finance Admin','Payments and filtered financial exports.'],
-      ['Read-only Auditor','Reports, records and audit history without write access.']
+      ['Super Admin','Full system control, administrator roles, sensitive settings and operational resolution.'],
+      ['Operations Admin','Drivers, applications, routes, vehicles, subscriptions, complaints and service operations.'],
+      ['Dispatcher','Live fleet, assignments and active service dispatch.'],
+      ['Customer Support','Customer records, trip details and complaint handling.'],
+      ['Finance Admin','Payment records, financial reports and controlled exports.'],
+      ['Read-only Auditor','Reports, service records and audit history without write access.']
     ].map(([name, description]) => '<div class="role-card"><strong>' + esc(name) + '</strong><span>' + esc(description) + '</span></div>').join('');
-    return pageHeader('Administrator roles', 'Your current account is the Super Admin. Assign another administrator only the access they need.') +
-      '<section class="card section-card admin-access-panel"><div class="section-title"><div><h3>Administrator accounts</h3><p>Role changes apply to admin API actions and are written to the audit log. Existing unassigned accounts keep their prior access until you choose a role.</p></div></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>Administrator</th><th>Account status</th><th>Current role</th><th>Change role</th></tr></thead><tbody>' +
+    const createOptions = assignableRoles.map(role => '<option value="' + esc(role.key) + '">' + esc(role.label) + '</option>').join('');
+    return pageHeader('Super Admin access', 'Create trusted staff accounts, assign the right level of access, and review every change.') +
+      '<section class="card section-card admin-access-panel"><div class="section-title"><div><h3>Create an administrator account</h3><p>Add a staff member directly with a limited role. New accounts never receive Super Admin access by default.</p></div></div>' +
+      '<form id="admin-create-form" class="form-card"><div class="driver-form-grid">' +
+      '<div class="field"><label for="new-admin-name">Full name</label><input id="new-admin-name" name="fullName" maxlength="120" autocomplete="name" required></div>' +
+      '<div class="field"><label for="new-admin-phone">Ethiopian mobile number</label><input id="new-admin-phone" name="phone" type="tel" inputmode="tel" placeholder="09XXXXXXXX" autocomplete="tel" required></div>' +
+      '<div class="field"><label for="new-admin-email">Email <span>(optional)</span></label><input id="new-admin-email" name="email" type="email" maxlength="254" autocomplete="email"></div>' +
+      '<div class="field"><label for="new-admin-role">Staff role</label><select id="new-admin-role" name="role" required><option value="">Choose the access they need</option>' + createOptions + '</select></div>' +
+      '<div class="field"><label for="new-admin-password">Initial password</label><input id="new-admin-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required><span class="hint">Use a unique password of at least 12 characters and share it privately.</span></div>' +
+      '</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create staff account</button></div><p id="admin-create-message" class="form-message" role="status" hidden></p></form></section>' +
+      '<section class="card section-card admin-access-panel"><div class="section-title"><div><h3>Administrator accounts</h3><p>Assign or remove access, promote trusted staff when needed, and review changes in the audit log. Unassigned legacy accounts have no portal permissions.</p></div></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>Administrator</th><th>Account access</th><th>Current role</th><th>Change role</th></tr></thead><tbody>' +
       (body || '<tr><td colspan="4">No administrator accounts found.</td></tr>') + '</tbody></table></div>' +
       '<div class="role-grid">' + descriptions + '</div><p class="form-message" id="role-save-message" role="status" hidden></p>' +
-      '<p class="role-safety-note">The last Super Admin cannot be downgraded. Assign another Super Admin first. This protects the portal from accidental lockout.</p></section>';
+      '<p class="role-safety-note">The last Super Admin cannot be downgraded. Create staff with a limited role, then promote a trusted existing administrator only when full access is required.</p></section>';
+  }
+  async function createAdminAccount(event) {
+    event.preventDefault();
+    const form = event.currentTarget, button = form.querySelector('button[type="submit"]'), message = $('#admin-create-message');
+    button.disabled = true; message.hidden = true;
+    try {
+      const data = new FormData(form);
+      const result = await api('/api/admin/users', { method: 'POST', body: JSON.stringify({
+        fullName: String(data.get('fullName') || '').trim(), phone: String(data.get('phone') || '').trim(),
+        email: String(data.get('email') || '').trim(), role: String(data.get('role') || ''), password: data.get('password')
+      }) });
+      form.reset();
+      toast((result.admin?.fullName || 'Administrator') + ' created as ' + (result.admin?.roleLabel || 'staff'));
+      await renderView();
+    } catch (error) {
+      message.textContent = error.message || 'Could not create administrator account.';
+      message.className = 'form-message error'; message.hidden = false;
+    } finally { button.disabled = false; }
   }
   async function updateAdminRole(select) {
     const prior = select.dataset.currentRole || '';
     if (!select.value) return;
+    const adminName = select.closest('tr')?.querySelector('strong')?.textContent || 'this administrator';
+    const nextLabel = select.options[select.selectedIndex]?.textContent || 'the selected role';
+    const currentLabel = select.closest('tr')?.querySelector('.role-pill')?.textContent || 'Unassigned';
+    if ((select.value === 'SUPER_ADMIN' || currentLabel === 'Super Admin') &&
+        !window.confirm('Change ' + adminName + ' from ' + currentLabel + ' to ' + nextLabel + '? This changes full system access.')) {
+      select.value = prior; return;
+    }
     select.disabled = true;
     try {
       await api('/api/admin/users/' + encodeURIComponent(select.dataset.adminRoleUser) + '/role', {
@@ -1020,6 +1063,20 @@
       toast('Administrator access updated.');
       await renderView();
     } catch (error) { toast(error.message, true); select.value = prior; select.disabled = false; }
+  }
+  async function updateAdminStatus(button) {
+    const nextStatus = button.dataset.nextStatus;
+    const adminName = button.closest('tr')?.querySelector('strong')?.textContent || 'this administrator';
+    const action = nextStatus === 'SUSPENDED' ? 'suspend access for ' : 'restore access for ';
+    if (!window.confirm('Are you sure you want to ' + action + adminName + '? Active sessions will be revoked.')) return;
+    button.disabled = true;
+    try {
+      await api('/api/admin/users/' + encodeURIComponent(button.dataset.adminStatusUser) + '/status', {
+        method: 'PATCH', body: JSON.stringify({ status: nextStatus })
+      });
+      toast(nextStatus === 'SUSPENDED' ? 'Administrator access suspended.' : 'Administrator access restored.');
+      await renderView();
+    } catch (error) { toast(error.message, true); button.disabled = false; }
   }
   async function signIn(event) {
     event.preventDefault();
@@ -1044,6 +1101,8 @@
     finally { button.disabled = false; button.textContent = "Sign in to admin portal"; }
   }
   document.addEventListener("click", event => {
+    const adminStatusButton = event.target.closest('[data-admin-status-user]');
+    if (adminStatusButton) { updateAdminStatus(adminStatusButton); return; }
     const navButton = event.target.closest("[data-view]");
     if (navButton) { state.view = navButton.dataset.view; renderView(); return; }
     const goButton = event.target.closest("[data-go]");

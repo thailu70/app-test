@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>RoutePass Admin Portal</title>
-  <link rel="stylesheet" href="/admin/admin.css?v=20261129-super-admin">
+  <title>PASSO Mobility Admin Portal</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=20261129-super-admin-v2">
   <link rel="stylesheet" href="/shared/fleet-map.css?v=20261018-1">
   <link rel="stylesheet" href="/shared/applications.css?v=20261022">
   <link rel="stylesheet" href="/shared/location-picker.css?v=20261113">
@@ -19,16 +19,16 @@
   <script src="/shared/fleet-map.js?v=20261129-fleet-filters" defer></script>
   <script src="/admin/resources.js?v=20261021-capacity" defer></script>
   <script src="/admin/master-data.js?v=20261021-master-data" defer></script>
-  <script src="/admin/mobility.js?v=20261027-group-cargo" defer></script>
+  <script src="/admin/mobility.js?v=20261129-admin-resolution-v2" defer></script>
   <script src="/admin/rides.js?v=20261115-taxi-shared" defer></script>
   <script src="/admin/records.js?v=20261129-admin-records" defer></script>
-  <script src="/admin/admin.js?v=20261129-super-admin" defer></script>
+  <script src="/admin/admin.js?v=20261129-super-admin-v2" defer></script>
   <script src="/admin/reports.js?v=20261017" defer></script>
 </head>
 <body>
   <section id="login-view" class="login-wrap">
     <div class="login-card">
-      <div class="brand brand-login"><span class="brand-mark">R</span><div><strong>RoutePass</strong><small>OPERATIONS PORTAL</small></div></div>
+      <div class="brand brand-login"><img class="brand-logo" src="/join/assets/passo-wordmark.png" alt="PASSO Mobility"><div><small>ADMIN PORTAL</small></div></div>
       <p class="eyebrow">SECURE ADMIN ACCESS</p>
       <h1>Welcome back</h1>
       <p class="muted">Sign in to manage drivers, vehicles, routes and passenger operations.</p>
@@ -40,33 +40,33 @@
         <button class="btn btn-primary btn-full" type="submit">Sign in to admin portal</button>
         <p id="login-error" class="form-error" role="alert" hidden></p>
       </form>
-      <div class="login-foot"><span class="status-dot"></span> Connected to RoutePass API over HTTPS</div>
+      <div class="login-foot"><span class="status-dot"></span> Secure connection</div>
     </div>
   </section>
 
   <div id="app-view" class="app-shell" hidden>
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark">R</span><div><strong>RoutePass</strong><small>ADMIN CONSOLE</small></div></div>
+      <div class="brand"><img class="brand-logo" src="/join/assets/passo-wordmark.png" alt="PASSO Mobility"><div><small>ADMIN CONSOLE</small></div></div>
       <div class="side-section-label">WORKSPACE</div>
       <nav id="main-nav" class="nav-list" aria-label="Admin pages">
-        <button class="nav-item active" data-view="overview"><span>▦</span> Overview</button>
-        <button class="nav-item" data-view="reports">Performance reports</button>
-        <button class="nav-item" data-view="drivers"><span>♙</span> Drivers & routes</button>
-        <button class="nav-item" data-view="applications"><span>▤</span> Applications</button>
-        <button class="nav-item" data-view="mobility"><span>↗</span> Group travel &amp; cargo</button>
-        <button class="nav-item" data-view="rides">Taxi &amp; shared rides</button>
+        <button class="nav-item active" data-view="overview" data-permission="dashboard.read"><span>▦</span> Overview</button>
+        <button class="nav-item" data-view="reports" data-permission="reports.read">Performance reports</button>
+        <button class="nav-item" data-view="drivers" data-permission="drivers.read"><span>♙</span> Drivers & routes</button>
+        <button class="nav-item" data-view="applications" data-permission="applications.read"><span>▤</span> Applications</button>
+        <button class="nav-item" data-view="mobility" data-permission="mobility.read"><span>↗</span> Group travel &amp; cargo</button>
+        <button class="nav-item" data-view="rides" data-permission="rides.read">Taxi &amp; shared rides</button>
         <button class="nav-item" data-view="records" data-permission="customers.read"><span>▤</span> Customers &amp; records</button>
-        <button class="nav-item" data-view="gps"><span>◎</span> Driver GPS</button>
-        <button class="nav-item" data-view="companies"><span>▣</span> Company access</button>
-        <button class="nav-item" data-view="routes"><span>↗</span> Manage routes</button>
-        <button class="nav-item" data-view="vehicles"><span>▰</span> Vehicles</button>
-        <button class="nav-item" data-view="subscriptions"><span>▤</span> Subscriptions</button>
-        <button class="nav-item" data-view="payments"><span>◈</span> Payments</button>
-        <button class="nav-item" data-view="checkins"><span>✓</span> Check-ins</button>
-        <button class="nav-item" data-view="complaints"><span>☷</span> Complaints</button>
-        <button class="nav-item" data-view="audit-logs"><span>≡</span> Audit log</button>
-        <button class="nav-item" data-view="master-data"><span>▧</span> Master Data</button>
-        <button class="nav-item" data-view="settings"><span>⚙</span> Settings</button>
+        <button class="nav-item" data-view="gps" data-permission="gps.live"><span>◎</span> Driver GPS</button>
+        <button class="nav-item" data-view="companies" data-permission="companies.manage"><span>▣</span> Company access</button>
+        <button class="nav-item" data-view="routes" data-permission="routes.read"><span>↗</span> Manage routes</button>
+        <button class="nav-item" data-view="vehicles" data-permission="vehicles.read"><span>▰</span> Vehicles</button>
+        <button class="nav-item" data-view="subscriptions" data-permission="subscriptions.read"><span>▤</span> Subscriptions</button>
+        <button class="nav-item" data-view="payments" data-permission="payments.read"><span>◈</span> Payments</button>
+        <button class="nav-item" data-view="checkins" data-permission="checkins.read"><span>✓</span> Check-ins</button>
+        <button class="nav-item" data-view="complaints" data-permission="complaints.read"><span>☷</span> Complaints</button>
+        <button class="nav-item" data-view="audit-logs" data-permission="audit.read"><span>≡</span> Audit log</button>
+        <button class="nav-item" data-view="master-data" data-permission="settings.read"><span>▧</span> Master Data</button>
+        <button class="nav-item" data-view="settings" data-permission="settings.read"><span>⚙</span> Settings</button>
         <button class="nav-item" data-view="admin-access" data-permission="roles.manage"><span>♙</span> Admin access</button>
       </nav>
       <div class="sidebar-bottom">
@@ -76,12 +76,12 @@
     </aside>
     <main class="main-area">
       <header class="topbar">
-        <div><p class="eyebrow">ROUTEPASS OPERATIONS</p><h1 id="page-title">Overview</h1></div>
+        <div><p class="eyebrow">PASSO MOBILITY OPERATIONS</p><h1 id="page-title">Overview</h1></div>
         <div class="user-chip"><span id="avatar" class="avatar">A</span><div><strong id="admin-name">Administrator</strong><small id="admin-role">ADMIN</small></div></div>
       </header>
       <div class="notice"><strong>Staging notice</strong><span>Live Telebirr payments and offline boarding sync are not enabled in this build.</span></div>
       <section id="page-content" class="page-content" aria-live="polite"></section>
-      <footer class="page-footer">RoutePass · Transport operations · Protect administrator credentials</footer>
+      <footer class="page-footer">PASSO Mobility · Transport operations · Protect administrator credentials</footer>
     </main>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

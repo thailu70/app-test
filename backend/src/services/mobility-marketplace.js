@@ -80,7 +80,7 @@ function createMarketplace({ db, now, fail, money, text, coordinates, vehicleDri
   }
   function requestOpportunityDetails(row, meta, count, review) {
     const weightKg=meta?.estimated_weight_kg==null?null:Number(meta.estimated_weight_kg);
-    return {estimatedWeightKg:weightKg,estimatedWeightQuintals:weightKg==null?null:weightKg/100,travelTime:meta?.travel_time||'',routeDistanceKm:meta?.route_distance_km==null?null:Number(meta.route_distance_km),commissionEtb:Number(meta?.commission_etb||0),settlement:meta?.settlement||'NONE',completedAt:meta?.completed_at||null,confirmedAt:meta?.confirmed_at||null,disputeNote:meta?.dispute_note||'',quotesCount:Number(count.count),review:review?{rating:Number(review.rating),comment:review.comment,status:review.status}:null,paymentMode:'DIRECT_TO_DRIVER',paymentVerified:false};
+    return {estimatedWeightKg:weightKg,estimatedWeightQuintals:weightKg==null?null:weightKg/100,travelTime:meta?.travel_time||'',routeDistanceKm:meta?.route_distance_km==null?null:Number(meta.route_distance_km),commissionEtb:Number(meta?.commission_etb||0),settlement:meta?.settlement||'NONE',marketplaceBooking:Boolean(meta?.selected_quote_id),completedAt:meta?.completed_at||null,confirmedAt:meta?.confirmed_at||null,disputeNote:meta?.dispute_note||'',quotesCount:Number(count.count),review:review?{rating:Number(review.rating),comment:review.comment,status:review.status}:null,paymentMode:'DIRECT_TO_DRIVER',paymentVerified:false};
   }
   async function enrich(row) {
     const [meta,count,review] = await Promise.all([
