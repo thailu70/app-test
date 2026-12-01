@@ -269,7 +269,8 @@
     const pushStatusText = pushEnabled ? "FCM configured" : pushStatus?.reason === "NOT_CONFIGURED" ? "FCM not configured" : "FCM unavailable";
     const pushDetail = pushStatus?.lastDelivery?.status
       ? "Last send " + String(pushStatus.lastDelivery.status).toLowerCase() + (pushStatus.lastDelivery.at ? " · " + dateText(pushStatus.lastDelivery.at) : "")
-      : pushEnabled ? "Ready to send push notifications" : "Push delivery is not ready";
+      : pushEnabled ? "No successful device delivery recorded yet" : "Push delivery is not ready";
+    const pushHealth = pushEnabled && pushStatus?.lastDelivery?.status === "SENT" ? "healthy" : "needs-attention";
     const logs = asArray(auditResult, "logs").slice(0, 5);
     const auditBody = can("audit.read")
       ? table([
@@ -297,7 +298,7 @@
       dashboardHealthCard("API & data", "Operational", "Dashboard and database queries succeeded", "healthy") +
       dashboardHealthCard("CPU & RAM", capacityStatus, capacityDetail, resources.busy ? "needs-attention" : cpu !== null && ram !== null ? "healthy" : "unknown", can("settings.read") ? "settings" : null) +
       dashboardHealthCard("SMS delivery", smsStatus, smsDetail, smsState, can("settings.read") ? "settings" : null) +
-      dashboardHealthCard("Push notifications", pushStatusText, pushDetail, pushEnabled ? "healthy" : "needs-attention", can("settings.read") ? "settings" : null) +
+      dashboardHealthCard("Push notifications", pushStatusText, pushDetail, pushHealth, can("settings.read") ? "settings" : null) +
       '</section>' +
       '<section class="dashboard-kpis" aria-label="Live operations summary">' +
       '<article class="card dashboard-kpi"><span>Active trips</span><strong data-overview-active-trips>—</strong><small>Across all transport services</small></article>' +

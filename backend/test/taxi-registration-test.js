@@ -47,6 +47,10 @@ test("Meter Taxi registration uploads documents before final approval and remain
   await DB.prepare(
     "INSERT INTO users(id,role,fullName,phone,passwordHash,status) VALUES('taxi-registration-admin','ADMIN','Fixture reviewer','+251900023001','unused','ACTIVE') ON CONFLICT(id) DO NOTHING",
   ).run();
+  await require("../src/services/admin-access").initAdminAccessSchema(DB);
+  await DB.prepare(
+    "INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('taxi-registration-admin','SUPER_ADMIN','taxi-registration-admin')",
+  ).run();
   const express = require("express"),
     { signToken } = require("../src/middleware/auth");
   const onboarding = createOnboardingService({

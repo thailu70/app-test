@@ -12,7 +12,7 @@ const savedStops = [
   { id: 'current_stop_b', stopName: 'Bole', stopNameAm: 'ቦሌ', latitude: 8.99, longitude: 38.79, scheduledEveningTime: '17:40', maxCapacity: 18 }
 ];
 
-function fixture({ drivers = [] } = {}) {
+function fixture({ drivers = [], permissions = [], pushStatus = { enabled: false, reason: 'NOT_CONFIGURED' } } = {}) {
   const html = fs.readFileSync(path.join(folder, 'index.html'), 'utf8');
   const nodes = new Map(), dynamicIds = new Set(), documentListeners = new Map(), calls = [], instances = [];
   const routes = [{ id: 'current_route', name: 'Garment to Bole', nameAm: 'ጋርመንት ቦሌ', morningDeparture: '06:30', eveningDeparture: '17:30', distanceKm: 12, basePriceEtb: 2500, active: true }];
@@ -98,7 +98,9 @@ function fixture({ drivers = [] } = {}) {
     fetch: async (url, options) => {
       calls.push({ url, options });
       let data = {};
-      if (url === '/api/auth/me') data = { user: { role: 'ADMIN', fullName: 'UI Test Administrator' } };
+      if (url === '/api/auth/me') data = { user: { role: 'ADMIN', fullName: 'UI Test Administrator', adminPermissions: permissions } };
+      if (url === '/api/admin/stats') data = { stats: {} };
+      if (url === '/api/mobility/admin/marketplace/push-status') data = pushStatus;
       if (url === '/api/admin/routes') data = { routes };
       if (url === '/api/admin/drivers') data = { drivers };
       if (url === '/api/routes/current_route' && !options.method) data = detailHandler ? await detailHandler() : { route: routes[0], stops: savedStops };
@@ -125,6 +127,19 @@ function fixture({ drivers = [] } = {}) {
     setAreaHandler: handler => { areaHandler = handler; }
   };
 }
+
+test('dashboard reports FCM credentials separately from a verified device delivery', async () => {
+  const waiting = fixture({ permissions: ['*'], pushStatus: { enabled: true, reason: 'READY' } });
+  await flush(); waiting.navigate('overview'); await flush();
+  assert.match(waiting.get('page-content').innerHTML, /FCM configured/);
+  assert.match(waiting.get('page-content').innerHTML, /No successful device delivery recorded yet/);
+  assert.match(waiting.get('page-content').innerHTML, /dashboard-health-card needs-attention[^>]*data-go="settings"/);
+
+  const delivered = fixture({ permissions: ['*'], pushStatus: { enabled: true, reason: 'READY', lastDelivery: { status: 'SENT', at: '2026-12-01T12:00:00.000Z' } } });
+  await flush(); delivered.navigate('overview'); await flush();
+  assert.match(delivered.get('page-content').innerHTML, /Last send sent/);
+  assert.match(delivered.get('page-content').innerHTML, /dashboard-health-card healthy[^>]*data-go="settings"/);
+});
 
 test('admin route creation and editing send the selected stop payload through their existing API entry points', async () => {
   const app = fixture(); await flush(); app.navigate('routes'); await flush();

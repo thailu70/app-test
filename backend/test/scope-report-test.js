@@ -35,6 +35,9 @@ test('mounted application isolates commute/company operations, reports and assig
       .run(id, role, id, '+251-' + id, 'unused-test-password', 'ACTIVE', company, now);
     tokens[id] = signToken({ id, role });
   }
+  await require('../src/services/admin-access').initAdminAccessSchema(DB);
+  await DB.prepare('INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES(?,?,?)')
+    .run('scope_admin', 'SUPER_ADMIN', 'scope_admin');
   for (const [id, company, type] of [
     ['scope_commute', '', 'DAILY_COMMUTE'], ['scope_commute_other', '', 'DAILY_COMMUTE'],
     ['scope_route_a', 'scope_company_a', 'INTERCITY'], ['scope_route_b', 'scope_company_b', 'INTERCITY']
