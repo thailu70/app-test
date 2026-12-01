@@ -162,6 +162,9 @@ router.delete('/integrations/phone-sms-gateway/devices/:deviceId', async (req, r
  */
 router.get('/stats', async (req, res) => {
   try {
+    await require('../services/onboarding').initOnboardingSchema(DB);
+    await require('../services/rides-schema').initRidesSchema(DB);
+    await require('../services/mobility-schema').initMobilitySchema(DB);
     const totalPassengers = (await DB.prepare("SELECT COUNT(*) as c FROM users WHERE role = 'PASSENGER' AND COALESCE(companyId,'')=''").get()).c;
     const totalDrivers = (await DB.prepare("SELECT COUNT(*) as c FROM users WHERE role = 'DRIVER' AND COALESCE(companyId,'')=''").get()).c;
     const activeRoutes = (await DB.prepare(`SELECT COUNT(*) as c FROM routes WHERE active = TRUE AND COALESCE(companyId,'')='' AND COALESCE(routeType,'DAILY_COMMUTE')='DAILY_COMMUTE'`).get()).c;
@@ -170,6 +173,13 @@ router.get('/stats', async (req, res) => {
     const totalRevenue = (await DB.prepare("SELECT COALESCE(SUM(amountEtb), 0) as s FROM payment_transactions WHERE status IN ('COMPLETED','VERIFIED') AND provider NOT IN ('ADMIN_TEST','TEST_AUTO','Telebirr-TestSandbox') AND passengerId IN (SELECT id FROM users WHERE COALESCE(companyId,'')='')").get()).s;
     const todayCheckins = (await DB.prepare("SELECT COUNT(*) as c FROM checkin_records WHERE status = 'BOARDED' AND routeId IN (SELECT id FROM routes WHERE COALESCE(companyId,'')='' AND COALESCE(routeType,'DAILY_COMMUTE')='DAILY_COMMUTE')").get()).c;
     const openComplaints = (await DB.prepare("SELECT COUNT(*) as c FROM complaints WHERE status = 'OPEN'").get()).c;
+    const [pendingApplications, proposedGroupTrips, pendingGroupRequests, pendingCargoRequests, pendingTaxiCalls] = await Promise.all([
+      DB.prepare("SELECT COUNT(*) AS c FROM onboarding_accounts WHERE review_status='SUBMITTED' AND role IN ('DRIVER','COMPANY')").get(),
+      DB.prepare("SELECT COUNT(*) AS c FROM mobility_trips WHERE status='PENDING_REVIEW'").get(),
+      DB.prepare("SELECT COUNT(*) AS c FROM mobility_requests WHERE kind='GROUP' AND status='REQUESTED'").get(),
+      DB.prepare("SELECT COUNT(*) AS c FROM mobility_requests WHERE kind='CARGO' AND status='REQUESTED'").get(),
+      DB.prepare("SELECT COUNT(*) AS c FROM ride_jobs WHERE status='REQUESTED'").get()
+    ]);
 
     res.json({
       success: true,
@@ -181,7 +191,12 @@ router.get('/stats', async (req, res) => {
         activeSubscriptions,
         totalRevenueEtb: totalRevenue,
         todayCheckins,
-        openComplaints
+        openComplaints,
+        pendingApplications: Number(pendingApplications.c || 0),
+        proposedGroupTrips: Number(proposedGroupTrips.c || 0),
+        pendingGroupRequests: Number(pendingGroupRequests.c || 0),
+        pendingCargoRequests: Number(pendingCargoRequests.c || 0),
+        pendingTaxiCalls: Number(pendingTaxiCalls.c || 0)
       }
     });
   } catch (err) {

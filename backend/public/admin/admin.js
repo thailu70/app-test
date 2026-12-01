@@ -214,35 +214,112 @@
   function statCard(title, number, sub) {
     return '<div class="card stat-card"><div class="stat-label">' + esc(title) + '</div><div class="stat-value">' + esc(number) + '</div><div class="stat-foot">' + esc(sub) + "</div></div>";
   }
+  function dashboardHealthCard(title, status, detail, stateName, target) {
+    const content = '<span class="dashboard-health-title">' + esc(title) + '</span><strong>' + esc(status) + '</strong><small>' + esc(detail) + '</small>';
+    return target
+      ? '<button type="button" class="dashboard-health-card ' + esc(stateName || '') + '" data-go="' + esc(target) + '">' + content + '</button>'
+      : '<div class="dashboard-health-card ' + esc(stateName || '') + '">' + content + '</div>';
+  }
+  function dashboardQueueItem(title, count, detail, view) {
+    return '<button type="button" class="dashboard-queue-item" data-go="' + esc(view) + '"><span><strong>' + esc(title) + '</strong><small>' + esc(detail) + '</small></span><b>' + esc(count) + '<span aria-hidden="true">›</span></b></button>';
+  }
   async function loadLookups() {
     const [routeResult, vehicleResult] = await Promise.all([api("/api/admin/routes"), api("/api/vehicles")]);
     state.cache.routes = asArray(routeResult, "routes");
     state.cache.vehicles = asArray(vehicleResult, "vehicles");
   }
   async function renderOverview() {
-    const result = await api("/api/admin/stats");
+    const permissions = state.user?.adminPermissions || [];
+    const can = permission => permissions.includes("*") || permissions.includes(permission);
+    const optional = (permission, path) => can(permission) ? api(path).catch(() => null) : Promise.resolve(null);
+    const [result, resourcesResult, smsConfig, smsGateway, pushStatus, auditResult] = await Promise.all([
+      api("/api/admin/stats"),
+      optional("settings.read", "/api/admin/system/resources"),
+      optional("settings.read", "/api/admin/integrations/afro-sms"),
+      optional("settings.read", "/api/admin/integrations/phone-sms-gateway"),
+      optional("mobility.read", "/api/mobility/admin/marketplace/push-status"),
+      optional("audit.read", "/api/admin/audit-logs")
+    ]);
     const s = result.stats || {};
-    const drivers = asArray(await api("/api/admin/drivers"), "drivers");
-    return pageHeader("Operations at a glance", "Use the left menu to manage the fleet and operations.", '<button class="btn btn-secondary" data-go="gps">View driver GPS</button>') +
-      '<div class="stats-grid">' +
-      statCard("Passengers", value(s, "totalPassengers"), "Registered commuter accounts") +
-      statCard("Drivers", value(s, "totalDrivers"), "Provisioned driver accounts") +
-      statCard("Active routes", value(s, "activeRoutes"), "Routes available for service") +
-      statCard("Available fleet", value(s, "activeVehicles"), "Vehicles not marked for maintenance") +
-      statCard("Active subscriptions", value(s, "activeSubscriptions"), "Currently active commuter passes") +
-      statCard("Recorded revenue", money(s.totalRevenueEtb), "Completed transaction records only") +
-      statCard("Boardings recorded", value(s, "todayCheckins"), "Check-in records marked boarded") +
-      statCard("Open complaints", value(s, "openComplaints"), "Items needing attention") +
-      "</div>" +
-      section("Recently created driver accounts", "Latest driver records currently on the server.",
-        table([
-          { label: "Driver", render: r => "<strong>" + esc(value(r, "fullName", "full_name")) + "</strong>" },
-          { label: "Phone / username", render: r => '<div class="inline-actions"><span>' + esc(value(r, "phone")) + '</span><button class="btn btn-secondary" data-edit-driver-phone="' + esc(value(r, "id")) + '">Edit</button></div>' },
-          { label: "Vehicle", keys: ["assignedVehiclePlate", "assigned_vehicle_plate"] },
-          { label: "Route", keys: ["appliedRouteName", "applied_route_name"] },
-          { label: "Status", render: r => pill(value(r, "status")) }
-        ], drivers.slice(0, 5)),
-        '<button class="btn btn-secondary" data-go="drivers">View all drivers</button>');
+    const number = key => Number(s[key] || 0);
+    const pendingTotal = number("pendingApplications") + number("proposedGroupTrips") + number("pendingGroupRequests") +
+      number("pendingCargoRequests") + number("pendingTaxiCalls") + number("openComplaints");
+    const resources = resourcesResult?.resources || {};
+    const cpu = typeof resources.cpuPercent === "number" && Number.isFinite(resources.cpuPercent) ? resources.cpuPercent : null;
+    const ram = typeof resources.memoryPercent === "number" && Number.isFinite(resources.memoryPercent) ? resources.memoryPercent : null;
+    const capacityStatus = resources.busy ? "Requests paused" : cpu !== null && ram !== null ? "Operating normally" : "Waiting for readings";
+    const capacityDetail = cpu !== null && ram !== null
+      ? 'CPU ' + cpu.toFixed(1) + '% · RAM ' + ram.toFixed(1) + '% · limit ' + Number(resources.limitPercent || 90) + '%'
+      : "Live capacity sample is unavailable";
+    const gateway = smsGateway || {};
+    const smsSelected = gateway.deliveryMode || "AFRO_SMS";
+    const afroConfigured = Boolean(smsConfig?.configured?.AFRO_SMS_API_TOKEN);
+    let smsState = "needs-attention", smsStatus = "SMS needs setup", smsDetail = "No active provider is confirmed.";
+    if (smsSelected === "PHONE_GATEWAY" && gateway.enabled) {
+      const onlinePhones = asArray(gateway.devices).filter(device => device.online).length;
+      smsStatus = onlinePhones ? "Phone gateway ready" : "Phone gateway offline";
+      smsDetail = onlinePhones + " paired phone(s) online · " + Number(gateway.deliveryCounts?.failed || 0) + " failed sends";
+      smsState = onlinePhones ? "healthy" : "needs-attention";
+    } else if (smsSelected === "AFRO_SMS" && afroConfigured) {
+      smsStatus = "Afro SMS configured";
+      smsDetail = "Provider credentials are configured; live delivery checks are available in Settings.";
+      smsState = "healthy";
+    }
+    const pushEnabled = Boolean(pushStatus?.enabled);
+    const pushStatusText = pushEnabled ? "FCM configured" : pushStatus?.reason === "NOT_CONFIGURED" ? "FCM not configured" : "FCM unavailable";
+    const pushDetail = pushStatus?.lastDelivery?.status
+      ? "Last send " + String(pushStatus.lastDelivery.status).toLowerCase() + (pushStatus.lastDelivery.at ? " · " + dateText(pushStatus.lastDelivery.at) : "")
+      : pushEnabled ? "Ready to send push notifications" : "Push delivery is not ready";
+    const logs = asArray(auditResult, "logs").slice(0, 5);
+    const auditBody = can("audit.read")
+      ? table([
+        { label: "When", render: row => esc(dateText(value(row, "timestamp", "createdAt", "created_at"))) },
+        { label: "Activity", keys: ["action"] },
+        { label: "Role", keys: ["role"] }
+      ], logs, "No recent administrator activity.")
+      : '<p class="dashboard-muted">Audit activity is restricted for this role.</p>';
+    const queue = [
+      dashboardQueueItem("Applications", number("pendingApplications"), "Submitted and waiting for review", "applications"),
+      dashboardQueueItem("Proposed group trips", number("proposedGroupTrips"), "Waiting for admin approval", "mobility"),
+      dashboardQueueItem("Group travel requests", number("pendingGroupRequests"), "Waiting for a driver assignment", "mobility"),
+      dashboardQueueItem("Cargo requests", number("pendingCargoRequests"), "Waiting for a driver assignment", "mobility"),
+      dashboardQueueItem("Taxi calls", number("pendingTaxiCalls"), "Waiting for a driver", "rides"),
+      dashboardQueueItem("Open complaints", number("openComplaints"), "Passenger cases needing review", "complaints")
+    ].join("");
+    const overviewMap = can("gps.live")
+      ? '<div id="admin-overview-fleet-map"></div><a class="overview-map-link" href="#" data-go="gps">Open fleet GPS details <span aria-hidden="true">→</span></a>'
+      : '<div class="overview-map-empty"><strong>Fleet GPS is permission restricted</strong><span>This administrator role does not have live-location access.</span></div>';
+    const title = state.user?.adminRole === "SUPER_ADMIN" ? "Super Admin command center" : "Operations command center";
+    const headerActions = '<div class="overview-header-actions"><span class="overview-updated">Updated ' + esc(dateText(new Date().toISOString())) + '</span><button class="btn btn-secondary" data-go="overview">Refresh</button>' +
+      (can("gps.live") ? '<button class="btn btn-primary" data-go="gps">Live fleet</button>' : '') + '</div>';
+    return pageHeader(title, "Live service health, work queues and fleet activity.", headerActions) +
+      '<section class="dashboard-health" aria-label="System health">' +
+      dashboardHealthCard("API & data", "Operational", "Dashboard and database queries succeeded", "healthy") +
+      dashboardHealthCard("CPU & RAM", capacityStatus, capacityDetail, resources.busy ? "needs-attention" : cpu !== null && ram !== null ? "healthy" : "unknown", can("settings.read") ? "settings" : null) +
+      dashboardHealthCard("SMS delivery", smsStatus, smsDetail, smsState, can("settings.read") ? "settings" : null) +
+      dashboardHealthCard("Push notifications", pushStatusText, pushDetail, pushEnabled ? "healthy" : "needs-attention", can("settings.read") ? "settings" : null) +
+      '</section>' +
+      '<section class="dashboard-kpis" aria-label="Live operations summary">' +
+      '<article class="card dashboard-kpi"><span>Active trips</span><strong data-overview-active-trips>—</strong><small>Across all transport services</small></article>' +
+      '<article class="card dashboard-kpi"><span>Live GPS</span><strong data-overview-live-gps>—</strong><small data-overview-live-gps-detail>Waiting for live fleet readings</small></article>' +
+      '<article class="card dashboard-kpi"><span>Needs attention</span><strong>' + esc(pendingTotal) + '</strong><small>Applications, requests and complaints</small></article>' +
+      '<article class="card dashboard-kpi"><span>Open complaints</span><strong>' + esc(number("openComplaints")) + '</strong><small>Passenger cases awaiting review</small></article>' +
+      '</section>' +
+      '<div class="dashboard-main-grid"><div>' +
+      '<section class="card section-card dashboard-queue"><div class="section-title"><div><h3>Needs attention</h3><p>Open the relevant queue to take action.</p></div><span class="dashboard-queue-total">' + esc(pendingTotal) + ' open</span></div>' +
+      (pendingTotal ? queue : '<p class="dashboard-clear">All review and service queues are clear.</p>') + '</section>' +
+      '<section class="card section-card"><div class="section-title"><div><h3>Service totals</h3><p>Current registered service capacity.</p></div></div><div class="stats-grid overview-business">' +
+      statCard("Passengers", value(s, "totalPassengers"), "Registered passenger accounts") +
+      statCard("Drivers", value(s, "totalDrivers"), "Registered driver accounts") +
+      statCard("Active routes", value(s, "activeRoutes"), "Routes available for daily commute") +
+      statCard("Available vehicles", value(s, "activeVehicles"), "Vehicles not marked for maintenance") +
+      statCard("Active subscriptions", value(s, "activeSubscriptions"), "Current commuter passes") +
+      statCard("Recorded revenue", money(s.totalRevenueEtb), "Verified transactions; test payments excluded") +
+      '</div></section></div><div>' +
+      section("Recent admin activity", "Latest role and operational changes.", auditBody) +
+      section("Boarding activity", "Passenger check-ins recorded by the system.", '<div class="dashboard-checkin"><strong>' + esc(value(s, "todayCheckins")) + '</strong><span>boardings recorded</span></div>') +
+      '</div></div>' +
+      section("Live fleet map", "Current positions are shown only when a real GPS report is available.", overviewMap);
   }
   async function renderSettings() {
     const result = await api("/api/admin/integrations/afro-sms").catch(error => ({ settingsError: error.message }));
@@ -692,6 +769,19 @@
       }
       if (view === "gps" && window.RoutepassFleetMap) {
         fleetMapCleanup = window.RoutepassFleetMap.mount({ container: $("#admin-fleet-map"), apiUrl: "/api/fleet/tracking/all", token: state.token });
+      }
+      if (view === "overview" && window.RoutepassFleetMap && $("#admin-overview-fleet-map")) {
+        fleetMapCleanup = window.RoutepassFleetMap.mount({
+          container: $("#admin-overview-fleet-map"), apiUrl: "/api/fleet/tracking/all", token: state.token, compact: true,
+          onSummary: summary => {
+            const activeTrips = $("[data-overview-active-trips]");
+            const liveGps = $("[data-overview-live-gps]");
+            const liveGpsDetail = $("[data-overview-live-gps-detail]");
+            if (activeTrips) activeTrips.textContent = String(summary.activeTrips);
+            if (liveGps) liveGps.textContent = String(summary.live);
+            if (liveGpsDetail) liveGpsDetail.textContent = summary.total + " vehicles · " + summary.stale + " stale · " + summary.noGps + " without GPS";
+          }
+        });
       }
       if ((state.view === "overview" || state.view === "reports") && window.RoutepassReports) {
         $("#page-content").insertAdjacentHTML('beforeend', window.RoutepassReports.markup());

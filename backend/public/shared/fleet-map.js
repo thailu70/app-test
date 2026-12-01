@@ -28,7 +28,7 @@
     if (seconds < 86400) return Math.floor(seconds / 3600) + ' hr ago';
     return Math.floor(seconds / 86400) + ' day(s) ago';
   }
-  function mount({ container, apiUrl = '/api/fleet/tracking', token }) {
+  function mount({ container, apiUrl = '/api/fleet/tracking', token, compact = false, onSummary }) {
     if (!container) return () => {};
     container.innerHTML = '<section class="fleet-tracking">' +
       '<div class="fleet-toolbar"><div><h3>Driver GPS</h3><p>' + (review ? 'Synthetic fleet only. No production tracking.' : 'Live and last-known vehicle positions across every service. Refreshes every 15 seconds.') + '</p></div><div class="fleet-actions"><button type="button" data-fleet-fit>Fit fleet</button><button type="button" data-fleet-refresh>Refresh GPS</button></div></div>' +
@@ -38,6 +38,7 @@
       '<div class="fleet-filter"><input type="search" data-fleet-search aria-label="Find driver, vehicle or route" placeholder="Search driver, vehicle or route"><label>Service <select data-fleet-service aria-label="Filter by service"><option value="ALL">All services</option><option value="DAILY_COMMUTE">Daily commute</option><option value="INTERCITY">Intercity</option><option value="METER_TAXI">Meter taxi</option><option value="SHARED_TAXI">Shared taxi</option><option value="GROUP_TRAVEL">Group travel</option><option value="GROUP_REQUEST">Group request</option><option value="CARGO">Cargo</option><option value="UNASSIGNED">Unassigned</option></select></label><label>Status <select data-fleet-status aria-label="Filter by GPS status"><option value="ALL">All statuses</option><option value="LIVE">Live</option><option value="STALE">Stale GPS</option><option value="OFFLINE">Offline</option><option value="NO_GPS">No GPS yet</option></select></label></div>' +
       '<div class="fleet-table-wrap"><table class="fleet-table"><thead><tr><th><button type="button" data-fleet-sort="driver">Driver / vehicle ↕</button></th><th><button type="button" data-fleet-sort="route">Service / route ↕</button></th><th><button type="button" data-fleet-sort="status">GPS status ↕</button></th><th><button type="button" data-fleet-sort="time">Last GPS report ↕</button></th><th>Coordinates</th><th>Map</th></tr></thead><tbody data-fleet-rows></tbody></table></div>' +
       '<p class="fleet-footnote">Drivers must allow precise location, confirm arrival for their assigned route, and keep the driver screen open to send GPS. Old coordinates stay labelled with their last report time; they are never shown as live.</p></section>';
+    if (compact) container.querySelector('.fleet-tracking')?.classList.add('overview-compact');
     const $ = selector => container.querySelector(selector);
     let rows = [], map = null, markers = null, mounted = true, busy = false, controller = null, fitInitially = true, mapStarting = false;
     let search = '', status = 'ALL', serviceFilter = 'ALL', sortKey = 'driver', sortDirection = 1;
@@ -96,6 +97,14 @@
       if (!mounted) return;
       const all = fixes();
       $('[data-fleet-stats]').innerHTML = ['LIVE', 'STALE', 'OFFLINE', 'NO_GPS'].map(s => '<div class="fleet-stat"><strong>' + all.filter(r => r.location.status === s).length + '</strong><span>' + label(s) + '</span></div>').join('');
+      if (typeof onSummary === 'function') onSummary({
+        total: all.length,
+        activeTrips: all.filter(row => Boolean(row.trip)).length,
+        live: all.filter(row => row.location.status === 'LIVE').length,
+        stale: all.filter(row => row.location.status === 'STALE').length,
+        offline: all.filter(row => row.location.status === 'OFFLINE').length,
+        noGps: all.filter(row => row.location.status === 'NO_GPS').length
+      });
       const visible = visibleRows();
       $('[data-fleet-rows]').innerHTML = visible.length ? visible.map(row => {
         const loc = row.location, has = loc.hasGpsLocation;
