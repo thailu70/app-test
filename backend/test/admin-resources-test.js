@@ -27,6 +27,8 @@ test('actual admin resource endpoint is private, read-only and reachable safely 
       .run(id, role, id, id, 'unused', status);
     tokens[id] = signToken({ id, role });
   }
+  await require('../src/services/admin-access').initAdminAccessSchema();
+  await DB.prepare("INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('resources_admin','SUPER_ADMIN','resources_admin')").run();
   const forgedRole = signToken({ id: 'resources_driver', role: 'ADMIN' });
   const originalGetSnapshot = resourcePressure.getSnapshot;
   const originalMiddleware = resourcePressure.middleware;

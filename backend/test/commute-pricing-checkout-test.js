@@ -35,6 +35,8 @@ test('assignment fares govern passenger subscriptions and verified monthly check
       .run(id, role, 'Fixture ' + role, phone, 'unused test hash', 'ACTIVE');
     tokens[id] = signToken({ id, role, phone });
   }
+  await require('../src/services/admin-access').initAdminAccessSchema();
+  await DB.prepare("INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('pricing_admin','SUPER_ADMIN','pricing_admin')").run();
   await DB.prepare("INSERT INTO routes(id,name,nameAm,morningDeparture,eveningDeparture,basePriceEtb,active) VALUES('pricing_route','Fixture route','የሙከራ መስመር','06:30','17:30',0,TRUE)").run();
   for (const [suffix, serviceClass, monthlyFare] of [['economy', 'ECONOMY', 2600], ['vip', 'VIP', 5200]]) {
     await DB.prepare('INSERT INTO vehicles(id,plateNumber,model,vehicleType,capacityLimit,driverId,assignedRouteId,status) VALUES(?,?,?,?,?,?,?,?)')

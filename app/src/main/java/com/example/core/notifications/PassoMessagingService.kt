@@ -33,12 +33,7 @@ class PassoMessagingService : FirebaseMessagingService() {
         }
         val pending = PendingIntent.getActivity(this, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val (title, body) = payload.notificationCopy()
-        val alert = (payload.scope == "DRIVER" && payload.eventType == "NEW_REQUEST") ||
-            (payload.scope == "PASSENGER" && (
-                (payload.kind == "SHARED" && payload.eventType in setOf("NEW_REQUEST", "STATUS_OPEN")) ||
-                    (payload.kind in setOf("TAXI", "SHARED") && payload.eventType == "STATUS_ACCEPTED") ||
-                    (payload.kind in setOf("CARGO", "GROUP") && payload.eventType == "QUOTES")
-                ))
+        val alert = payload.requiresAlertTone()
         val driverAlert = payload.scope == "DRIVER"
         val channel = if (alert) MobilityPush.selectedAlertChannel(this, driverAlert) else MobilityPush.CHANNEL_ID
         val notification = NotificationCompat.Builder(this, channel)

@@ -28,6 +28,8 @@ test('payment tests require the sole authorized phone, guest ownership proof and
   ];
   const tokens = {};
   for (const [id,role,phone,company] of accounts) { await DB.prepare('INSERT INTO users(id,role,fullName,phone,passwordHash,status,companyId) VALUES(?,?,?,?,?,?,?)').run(id, role, 'Private ' + id, phone, 'unused', 'ACTIVE', company); tokens[id] = signToken({ id, role, phone }); }
+  await require('../src/services/admin-access').initAdminAccessSchema();
+  await DB.prepare("INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('safe_admin','SUPER_ADMIN','safe_admin')").run();
   tokens.safe_company=signToken({id:'safe_company',role:'COMPANY'});
   await DB.prepare("INSERT INTO routes(id,name,nameAm,routeType,companyId,origin,destination) VALUES('safe_intercity','Intercity','Intercity','INTERCITY','safe_company','Addis','Hawassa')").run();
   await DB.prepare("INSERT INTO vehicles(id,plateNumber,model,vehicleType,capacityLimit,driverId,driverName,assignedRouteId,companyId) VALUES('safe_intercity_bus','SAFE-IC','Bus','MINIBUS_14',14,'safe_company_driver','Private company driver','safe_intercity','safe_company')").run();

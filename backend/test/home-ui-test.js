@@ -8,13 +8,15 @@ test('the selected website ships real local assets, translated copy and working 
   for(const match of html.matchAll(/data-i18n="([^"]+)"/g))for(const language of ['en','am','om'])assert.notEqual(home.translate(match[1],language),match[1],match[1]+' '+language);
   for(const [key,values]of Object.entries(home.words))assert.equal(values.length,3,key);
   for(const match of html.matchAll(/(?:src|href)="(\/(?:home|join)\/[^"?#]+)(?:[?][^"]*)?"/g))if(!match[1].endsWith('/'))assert.equal(fs.existsSync(path.join(__dirname,'../public',match[1])),true,match[1]);
-  for(const destination of ['#services','#drive','#about','#download','/travel/','/join/','/company/','/admin/','/privacy/','/delete-account/','mailto:info@passo.live'])assert.ok(html.includes('href="'+destination+'"'),destination);
-  const downloadVersion=/data-apk-version="([\d.]+)"/.exec(html)?.[1];assert.match(downloadVersion,/^\d+\.\d+\.\d+$/);assert.ok(html.includes('href="/company/downloads/routepass-'+downloadVersion+'.apk"'));assert.match(html,/Android APK · test build/);assert.doesNotMatch(html,/play\.google\.com/);
+  for(const destination of ['#services','#drive','#about','#download','/travel/','/join/','/company/','/privacy/','/delete-account/','mailto:info@passo.live'])assert.ok(html.includes('href="'+destination+'"'),destination);
+  assert.doesNotMatch(html,/href="\/admin\//i,'The public website must not link to the admin portal.');
+  assert.match(html,/href="https:\/\/play\.google\.com\/store\/apps\/details\?id=live\.passo\.app"/);
+  assert.doesNotMatch(html,/routepass-[\d.]+\.apk|Android APK · test build/i);
   assert.match(fs.readFileSync(path.join(__dirname,'../public/home/home.css'),'utf8'),/font-family:Outfit;font-weight:100 900/);
   assert.match(home.translate('verifyBody','en'),/reviews your complete application.*Approval unlocks your dashboard/);
   assert.doesNotMatch(home.translate('registerBody','en'),/upload|OTP|verif/i);
   assert.doesNotMatch(html,/<svg|<script(?![^>]*src=)|\son(?:click|submit|change)=|\sstyle=/);
-  assert.deepEqual([...html.matchAll(/(?:src|href)="(https?:\/\/[^\"]+)"/g)].map(match=>match[1]),['https://passo.live/'],'Only the canonical URL may be external; runtime assets stay same origin.');
+  assert.deepEqual([...html.matchAll(/(?:src|href)="(https?:\/\/[^\"]+)"/g)].map(match=>match[1]),['https://passo.live/','https://play.google.com/store/apps/details?id=live.passo.app'],'Only the canonical URL and official Play Store listing may be external.');
   assert.match(fs.readFileSync(path.join(__dirname,'../public/home/assets/icons/LICENSE.txt'),'utf8'),/MIT License/);
 });
 function fixture(){

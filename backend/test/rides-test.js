@@ -81,6 +81,10 @@ async function setup() {
       "unused",
       "ACTIVE",
     );
+  await require("../src/services/admin-access").initAdminAccessSchema();
+  await DB.prepare(
+    "INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES(?,'SUPER_ADMIN',?) ON CONFLICT(user_id) DO UPDATE SET role_key='SUPER_ADMIN',assigned_by=excluded.assigned_by",
+  ).run(admin.id, admin.id);
   for (const d of drivers) {
     await DB.prepare(
       "INSERT INTO onboarding_accounts(account_id,role,normalized_phone,service_type,created_at,updated_at,acceptance_status,accepted_at,accepted_by,acceptance_grandfathered,submitted_at,review_status) VALUES(?,'DRIVER',?,'DAILY_COMMUTE',?,?,'ACCEPTED',?,'ride-admin',TRUE,?,'APPROVED')",

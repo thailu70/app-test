@@ -48,6 +48,8 @@ test('public driver and company onboarding isolates credentials, verifies real d
   app.use('/api/auth', require('../src/routes/auth'));
   app.get('/private', authenticate, (req, res) => res.json({ success: true, role: req.user.role }));
   await DB.prepare("INSERT INTO users(id,role,fullName,phone,passwordHash,status) VALUES('onb_admin','ADMIN','Review administrator','0900000010','unused','ACTIVE')").run();
+  await require('../src/services/admin-access').initAdminAccessSchema();
+  await DB.prepare("INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('onb_admin','SUPER_ADMIN','onb_admin')").run();
   await DB.prepare("INSERT INTO transport_companies(id,name,phone,representative_name,password_hash,status) VALUES('onb_company_a','Approved Company A','0900000020','Representative A','unused','ACTIVE'),('onb_company_b','Approved Company B','0900000021','Representative B','unused','ACTIVE')").run();
   const admin = signToken({ id: 'onb_admin', role: 'ADMIN' }), companyA = signToken({ id: 'onb_company_a', role: 'COMPANY' }), companyB = signToken({ id: 'onb_company_b', role: 'COMPANY' });
   const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));

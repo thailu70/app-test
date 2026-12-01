@@ -26,6 +26,8 @@ test('assignment writers revalidate accounts after closure commits between prefl
   const password = 'Private isolated test password', hash = await bcrypt.hash(password, 4);
   const deletion = createAccountDeletionService();
   await DB.prepare("INSERT INTO users(id,role,fullName,phone,passwordHash,status) VALUES('race_admin','ADMIN','Test Admin','0912345670',?,'ACTIVE'),('race_passenger_default','PASSENGER','Test Passenger','0912345671',?,'ACTIVE')").run(hash, hash);
+  await require('../src/services/admin-access').initAdminAccessSchema();
+  await DB.prepare("INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('race_admin','SUPER_ADMIN','race_admin')").run();
   await DB.prepare("INSERT INTO transport_companies(id,name,phone,status) VALUES('race_company','Race Company','0912345699','ACTIVE')").run();
   const future = new Date(Date.now() + 86400000).toISOString();
   await DB.prepare("INSERT INTO routes(id,name,nameAm,routeType,companyId,origin,destination) VALUES('race_commute','Commute','Commute','DAILY_COMMUTE','','Bole','CMC'),('race_intercity','Intercity','Intercity','INTERCITY','race_company','Addis','Hawassa')").run();

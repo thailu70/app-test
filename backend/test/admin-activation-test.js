@@ -58,6 +58,8 @@ test('temporary admin grants are authorized, audited, production opt-in, and cre
   await DB.prepare('INSERT INTO routes (id, name, nameAm, basePriceEtb, active) VALUES (?, ?, ?, ?, ?)')
     .run('activation_inactive_route', 'Inactive corridor', 'Inactive corridor', 2500, 0);
   const adminToken = await createUser('activation_admin', 'ADMIN');
+  await require('../src/services/admin-access').initAdminAccessSchema();
+  await DB.prepare("INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('activation_admin','SUPER_ADMIN','activation_admin')").run();
   const passengerToken = await createUser('activation_passenger', 'PASSENGER');
   const driverToken = await createUser('activation_driver', 'DRIVER');
   await createUser('activation_inactive_passenger', 'PASSENGER', 'SUSPENDED');

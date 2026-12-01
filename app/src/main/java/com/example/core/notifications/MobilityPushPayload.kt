@@ -36,6 +36,20 @@ data class MobilityPushPayload(val requestId: String, val eventType: String, val
 internal fun mobilityPushAllowed(environment: AppEnvironment, notificationsGranted: Boolean, firebaseConfigured: Boolean): Boolean =
     environment == AppEnvironment.PRODUCTION && notificationsGranted && firebaseConfigured
 
+/** Guest cargo/group requesters use REQUEST scope, but should still get their saved passenger alert tone. */
+internal fun MobilityPushPayload.requiresAlertTone(): Boolean = when {
+    scope == "DRIVER" && eventType == "NEW_REQUEST" -> true
+    scope == "PASSENGER" && (
+        kind == "SHARED" && eventType in setOf("NEW_REQUEST", "STATUS_OPEN") ||
+            kind in setOf("TAXI", "SHARED") && eventType == "STATUS_ACCEPTED" ||
+            kind in setOf("CARGO", "GROUP") && eventType == "QUOTES"
+        ) -> true
+    scope == "REQUEST" && kind in setOf("CARGO", "GROUP") && eventType in setOf(
+        "QUOTES", "SELECTED", "STATUS_ASSIGNED", "STATUS_ACCEPTED"
+    ) -> true
+    else -> false
+}
+
 internal fun MobilityPushPayload.notificationCopy(): Pair<String, String> = when {
     eventType == "NEW_REQUEST" && scope == "PASSENGER" && kind == "SHARED" -> "Group ride nearby" to "A nearby group taxi has seats available. Open Passo to view it."
     eventType == "NEW_REQUEST" && scope == "DRIVER" && kind == "TAXI" -> "Taxi call nearby" to "A passenger is looking for a ride nearby. Open Passo to respond."

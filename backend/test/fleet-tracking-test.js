@@ -21,6 +21,8 @@ test('operator GPS shows genuine scoped fixes, preserves stale/offline ages, and
     await DB.prepare('INSERT INTO users(id,role,fullName,phone,passwordHash,status,companyId) VALUES(?,?,?,?,?,?,?)').run(id,role,id,id,'unused','ACTIVE',company);
     tokens[id] = signToken({ id, role });
   }
+  await require('../src/services/admin-access').initAdminAccessSchema();
+  await DB.prepare("INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('fleet_admin','SUPER_ADMIN','fleet_admin')").run();
   tokens.fleet_co1 = signToken({ id:'fleet_co1', role:'COMPANY' });
   tokens.fleet_co2 = signToken({ id:'fleet_co2', role:'COMPANY' });
   for (const [id,type,company] of [['fleet_commute_route','DAILY_COMMUTE',''],['fleet_c1_route','INTERCITY','fleet_co1'],['fleet_c2_route','INTERCITY','fleet_co2']]) await DB.prepare('INSERT INTO routes(id,name,nameAm,routeType,companyId) VALUES(?,?,?,?,?)').run(id,id,id,type,company);

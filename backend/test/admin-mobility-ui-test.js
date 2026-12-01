@@ -97,8 +97,11 @@ test('group assignment accepts only a current driver-vehicle pair, validates the
   app.get('vehicle').value = 'vehicle-2'; await app.click('assign'); assert.equal(app.writes().length, 0);
   app.get('vehicle').value = 'vehicle-1'; app.get('quote').value = '-1'; await app.click('assign'); assert.equal(app.writes().length, 0);
   app.get('quote').value = '4500'; app.get('note').value = 'Assigned for the requested date'; await app.click('assign');
-  assert.deepEqual(JSON.parse(app.writes()[0].body), { driverId: 'driver-1', vehicleId: 'vehicle-1', quoteEtb: 4500, note: 'Assigned for the requested date' });
+  const posted = app.writes();
+  assert.equal(posted.length, 1, JSON.stringify({ message: app.get('message').textContent, calls: app.calls.map(({ endpoint, method, body }) => ({ endpoint, method, body })) }));
+  assert.deepEqual(JSON.parse(posted[0].body), { driverId: 'driver-1', vehicleId: 'vehicle-1', quoteEtb: 4500, note: 'Assigned for the requested date' });
   assert.match(app.get('detail').textContent, /does not charge the customer or mark it accepted/);
+  app.get('note').value = 'Delivery verified by the administrator';
   await app.click('COMPLETED');
   assert.equal(JSON.parse(app.writes()[1].body).status, 'COMPLETED'); assert.equal(app.action('assign'), undefined);
   assert.match(app.get('detail').textContent, /record is closed/); app.cleanup();

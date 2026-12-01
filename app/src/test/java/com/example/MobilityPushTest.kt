@@ -55,6 +55,21 @@ class MobilityPushTest {
         assertFalse(copy.toString().contains("private-capability"))
     }
 
+    @Test fun `guest cargo and group quotes use passenger alert tone and vibration`() {
+        for (kind in listOf("CARGO", "GROUP")) {
+            val quote = MobilityPushPayload("request-123", "QUOTES", "REQUEST", kind)
+            val accepted = quote.copy(eventType = "STATUS_ASSIGNED")
+            val progress = quote.copy(eventType = "STATUS_IN_TRANSIT")
+            val completed = quote.copy(eventType = "STATUS_COMPLETED")
+            assertTrue(quote.requiresAlertTone())
+            assertTrue(accepted.requiresAlertTone())
+            assertFalse(progress.requiresAlertTone())
+            assertFalse(completed.requiresAlertTone())
+        }
+        assertTrue(MobilityPushPayload("ride-123", "NEW_REQUEST", "DRIVER", "TAXI").requiresAlertTone())
+        assertFalse(MobilityPushPayload("request-123", "STATUS_CANCELLED", "REQUEST", "CARGO").requiresAlertTone())
+    }
+
     @Test fun `messaging service is private and token auto initialisation stays disabled`() {
         val service = context.packageManager.getServiceInfo(ComponentName(context, PassoMessagingService::class.java), 0)
         assertFalse(service.exported)

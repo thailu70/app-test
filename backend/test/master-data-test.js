@@ -20,6 +20,8 @@ test('master data controls registered vehicle types and effective GPS rules for 
   for (const [id, role, company] of [['md_admin', 'ADMIN', ''], ['md_driver', 'DRIVER', ''], ['md_intercity_driver', 'DRIVER', 'md_company'], ['md_passenger', 'PASSENGER', '']])
     await DB.prepare('INSERT INTO users(id,role,fullName,phone,passwordHash,status,companyId) VALUES(?,?,?,?,?,?,?)')
       .run(id, role, id, id, 'unused', 'ACTIVE', company);
+  await require('../src/services/admin-access').initAdminAccessSchema();
+  await DB.prepare("INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('md_admin','SUPER_ADMIN','md_admin')").run();
   const tokens = Object.fromEntries([['admin', 'md_admin', 'ADMIN'], ['driver', 'md_driver', 'DRIVER'],
     ['intercityDriver', 'md_intercity_driver', 'DRIVER'], ['passenger', 'md_passenger', 'PASSENGER'], ['company', 'md_company', 'COMPANY']]
     .map(([key, id, role]) => [key, signToken({ id, role })]));
