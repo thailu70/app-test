@@ -4,6 +4,9 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const TOKEN_KEY = "routepass_admin_token";
   const state = { token: sessionStorage.getItem(TOKEN_KEY) || "", user: null, view: "overview", cache: {} };
+  let adminOtpSentFor = "";
+  let adminVerificationToken = "";
+  let adminResendTimer = null;
   let fleetMapCleanup = null;
   let resourcePanelCleanup = null;
   let masterDataCleanup = null;
@@ -1173,13 +1176,39 @@
     event.preventDefault();
     const form = event.currentTarget;
     const button = form.querySelector('button[type="submit"]');
-    button.disabled = true; button.textContent = "Signing in…";
+    button.disabled = true;
     $("#login-error").hidden = true;
     try {
       const formData = new FormData(form);
-      const result = await api("/api/auth/login", {
+      const phone = String(formData.get("phone") || "").trim();
+      const password = String(formData.get("password") || "");
+      if (!adminOtpSentFor) {
+        button.textContent = "Sending code…";
+        await api("/api/auth/request-otp", { method: "POST", body: JSON.stringify({ phone, purpose: "LOGIN" }) });
+        adminOtpSentFor = phone;
+        $("#login-phone").readOnly = true;
+        $("#login-otp-step").hidden = false;
+        $("#login-otp").disabled = false;
+        $("#login-otp").required = true;
+        $("#login-otp").focus();
+        button.textContent = "Verify and sign in";
+        startAdminResendCooldown();
+        return;
+      }
+      if (adminOtpSentFor !== phone) throw new Error("Change the phone number and request a new code.");
+      button.textContent = "Verifying…";
+      if (!adminVerificationToken) {
+        const verified = await api("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({
+          phone, purpose: "LOGIN", code: String(formData.get("otp") || "").trim()
+        }) });
+        adminVerificationToken = verified.verificationToken || "";
+        if (!adminVerificationToken) throw new Error("The code could not be confirmed. Request a new one.");
+        $("#login-otp").disabled = true;
+        $("#login-otp").required = false;
+      }
+      const result = await api("/api/auth/login-otp", {
         method: "POST",
-        body: JSON.stringify({ phone: String(formData.get("phone") || "").trim(), password: formData.get("password"), role: "ADMIN" })
+        body: JSON.stringify({ phone, password, role: "ADMIN", verificationToken: adminVerificationToken })
       });
       if (!result.user || result.user.role !== "ADMIN") throw new Error("This account does not have administrator access.");
       state.token = result.token;
@@ -1189,7 +1218,53 @@
       showApp();
       await renderView();
     } catch (error) { showLogin(error.message); }
-    finally { button.disabled = false; button.textContent = "Sign in to admin portal"; }
+    finally {
+      button.disabled = false;
+      if (adminOtpSentFor) button.textContent = "Verify and sign in";
+      else button.textContent = "Send sign-in code";
+    }
+  }
+  function startAdminResendCooldown(seconds = 60) {
+    const resend = $("#login-resend");
+    if (adminResendTimer) window.clearInterval(adminResendTimer);
+    const endsAt = Date.now() + seconds * 1000;
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      resend.disabled = remaining > 0;
+      resend.textContent = remaining ? `Resend in ${remaining}s` : "Send code again";
+      if (!remaining && adminResendTimer) { window.clearInterval(adminResendTimer); adminResendTimer = null; }
+    };
+    update();
+    adminResendTimer = window.setInterval(update, 1000);
+  }
+  async function resendAdminCode() {
+    const button = $("#login-resend");
+    button.disabled = true;
+    $("#login-error").hidden = true;
+    try {
+      await api("/api/auth/request-otp", { method: "POST", body: JSON.stringify({ phone: adminOtpSentFor, purpose: "LOGIN" }) });
+      adminVerificationToken = "";
+      $("#login-otp").value = "";
+      $("#login-otp").disabled = false;
+      $("#login-otp").required = true;
+      $("#login-otp").focus();
+      startAdminResendCooldown();
+    } catch (error) { showLogin(error.message); button.disabled = false; button.textContent = "Send code again"; }
+  }
+  function resetAdminOtp() {
+    adminOtpSentFor = "";
+    adminVerificationToken = "";
+    if (adminResendTimer) window.clearInterval(adminResendTimer);
+    adminResendTimer = null;
+    $("#login-phone").readOnly = false;
+    $("#login-otp-step").hidden = true;
+    $("#login-otp").disabled = true;
+    $("#login-otp").required = false;
+    $("#login-otp").value = "";
+    $("#login-resend").disabled = false;
+    $("#login-resend").textContent = "Send code again";
+    const submit = $("#login-form button[type='submit']");
+    submit.textContent = "Send sign-in code";
   }
   document.addEventListener("click", event => {
     const adminStatusButton = event.target.closest('[data-admin-status-user]');
@@ -1228,6 +1303,8 @@
     if (roleSelect) updateAdminRole(roleSelect);
   });
   $("#login-form").addEventListener("submit", signIn);
+  $("#login-resend").addEventListener("click", resendAdminCode);
+  $("#login-change-phone").addEventListener("click", resetAdminOtp);
   $("#logout-button").addEventListener("click", () => logout());
   async function boot() {
     if (!state.token) return showLogin();

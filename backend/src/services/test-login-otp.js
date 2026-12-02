@@ -27,6 +27,9 @@ function safeEqualHex(a, b) {
 
 function getTestLoginOtpConfig({ env = process.env, now = Date.now(), isReviewRuntime } = {}) {
   if (env.PASSO_TEST_OTP_ENABLED !== 'true') return null;
+  // Fixed verification codes are for isolated development/pilot environments only.
+  // A production deployment must always send a fresh code through its configured SMS channel.
+  if (env.NODE_ENV === 'production') return null;
   try {
     if ((isReviewRuntime || (() => require('../review/isolation').getReviewRuntime()))()) return null;
   } catch (_) { return null; }

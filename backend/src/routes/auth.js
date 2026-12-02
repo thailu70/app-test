@@ -5,7 +5,7 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: process.env.NOD
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { DB } = require('../db');
-const { signToken, authenticate } = require('../middleware/auth');
+const { signToken, authenticate, JWT_SECRET } = require('../middleware/auth');
 const { sendOtpSms } = require('../services/afro-sms');
 const { accountPhonePolicy } = require('../services/account-phone-policy');
 const { createOnboardingService, OnboardingError, isOperationallyEligible, getDriverServiceType, normalizePhone: normalizeAccountPhone } = require('../services/onboarding');
@@ -13,8 +13,13 @@ const { getTestLoginOtpConfig, testOtpRoleForPhone, storedTestOtpHash,
   isTestOtpRecordHash, isConfiguredTestOtpRecord, testOtpCodeMatches } = require('../services/test-login-otp');
 const phoneSmsGateway = require('../services/phone-sms-gateway');
 const { loadCredentialSnapshot } = require('../services/account-sessions');
+const { ensureOtpSendLimitSchema, reserveOtpSendInTransaction } = require('../services/otp-send-limits');
 const { resolveCommuteFare, saveSubscriptionTerms } = require('../services/commute-pricing');
 const sha256 = value => crypto.createHash('sha256').update(String(value)).digest('hex');
+const otpCodeDigest = (phone, purpose, code) => crypto.createHmac('sha256', JWT_SECRET)
+  .update(['passo-auth-otp:v1', phone, purpose, String(code)].join(':')).digest('hex');
+const safeHexEqual = (a, b) => typeof a === 'string' && typeof b === 'string' && /^[a-f0-9]{64}$/.test(a) && /^[a-f0-9]{64}$/.test(b) &&
+  crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 const normalizePhone = value => String(value || '').trim();
 
 function resolveAdminSecret() {
@@ -34,7 +39,7 @@ router.post('/request-otp', authLimiter, async (req, res) => {
   const testRole = testOtpRoleForPhone(testConfig, phone);
   const testMode = Boolean(testRole);
   const code = testMode ? testConfig.code : String(crypto.randomInt(100000, 1000000));
-  const codeHash = testMode ? storedTestOtpHash(testConfig.codeHash) : sha256(code);
+  const codeHash = testMode ? storedTestOtpHash(testConfig.codeHash) : otpCodeDigest(phone, purpose, code);
   const testDelivery = await phoneSmsGateway.getDeliveryMode();
   const phoneGatewayMode = testDelivery === 'PHONE_GATEWAY';
   if (phoneGatewayMode) await phoneSmsGateway.initPhoneSmsGatewaySchema(DB);
@@ -43,35 +48,26 @@ router.post('/request-otp', authLimiter, async (req, res) => {
   let delivery = null;
   const label = purpose === 'CARGO_REQUEST' ? 'cargo request' : purpose === 'GROUP_REQUEST' ? 'group travel request' : purpose === 'REGISTRATION' ? 'registration' : 'sign-in';
   const message = `PASSO ${label} verification code: ${code}. It expires in 10 minutes. Do not share it.`;
-  let alreadySent = false;
-  if (phoneGatewayMode && testMode) {
-    const created = await DB.transaction(async tx => {
-      // The static pilot code is identical on every request. Serialize by phone
-      // and reuse its active OTP so rapid taps/retries cannot queue duplicate SMS.
-      if (tx.isPostgres) await tx.prepare('SELECT pg_advisory_xact_lock(hashtext(?))').get(phone);
-      const existing = await tx.prepare(
-        "SELECT id FROM auth_otps WHERE phone=? AND purpose='LOGIN' AND code_hash=? " +
-        'AND verified_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1'
-      ).get(phone, codeHash, new Date().toISOString());
-      if (existing) return false;
-      await tx.prepare("UPDATE auth_otps SET expires_at=CURRENT_TIMESTAMP WHERE phone=? AND purpose=? AND verified_at IS NULL").run(phone, purpose);
-      await tx.prepare('INSERT INTO auth_otps(id,phone,purpose,code_hash,expires_at) VALUES(?,?,?,?,?)').run(id, phone, purpose, codeHash, expiresAt);
-      return true;
-    });
-    alreadySent = !created;
-    if (alreadySent) {
-      return res.json({
-        success: true,
-        message: 'A sign-in code is already being sent or was sent. Check your SMS messages.',
-        delivery: 'SENT',
-        testMode: true,
-        alreadySent: true
-      });
+  await ensureOtpSendLimitSchema(DB);
+  const reservation = await DB.transaction(async tx => {
+    if (tx.isPostgres) await tx.prepare('SELECT pg_advisory_xact_lock(hashtext(?))').get(crypto.createHmac('sha256', JWT_SECRET).update('otp-send:' + phone).digest('hex'));
+    if (phoneGatewayMode && testMode) {
+      const existing = await tx.prepare("SELECT id FROM auth_otps WHERE phone=? AND purpose='LOGIN' AND code_hash=? AND verified_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1")
+        .get(phone, codeHash, new Date().toISOString());
+      if (existing) return { alreadySent: true };
     }
-  } else {
-    await DB.prepare("UPDATE auth_otps SET expires_at=CURRENT_TIMESTAMP WHERE phone=? AND purpose=? AND verified_at IS NULL").run(phone, purpose);
-    await DB.prepare('INSERT INTO auth_otps(id,phone,purpose,code_hash,expires_at) VALUES(?,?,?,?,?)').run(id, phone, purpose, codeHash, expiresAt);
-  }
+    const limit = await reserveOtpSendInTransaction(tx, phone);
+    if (!limit.allowed) return { retryAfterSeconds: limit.retryAfterSeconds };
+    await tx.prepare('UPDATE auth_otps SET expires_at=CURRENT_TIMESTAMP,verification_token_hash=NULL WHERE phone=? AND purpose=?').run(phone, purpose);
+    await tx.prepare('INSERT INTO auth_otps(id,phone,purpose,code_hash,expires_at) VALUES(?,?,?,?,?)').run(id, phone, purpose, codeHash, expiresAt);
+    return { created: true };
+  });
+  if (reservation.alreadySent) return res.json({
+    success: true, message: 'A sign-in code is already being sent or was sent. Check your SMS messages.',
+    delivery: 'SENT', testMode: true, alreadySent: true
+  });
+  if (reservation.retryAfterSeconds) return res.set('Retry-After', String(reservation.retryAfterSeconds))
+    .status(429).json({ success: false, error: 'Please wait before requesting another verification code.' });
   try { delivery = await sendOtpSms({ otpId: id, phone, code, message }); } catch (_) { delivery = null; }
   if (delivery?.sent && delivery.phoneGateway) delivery.testMode = testMode || undefined;
   if (!delivery?.sent) {
@@ -92,13 +88,14 @@ router.post('/verify-otp', authLimiter, async (req, res) => {
   const isTestRecord = isTestOtpRecordHash(otp.code_hash);
   const testConfig = isTestRecord && purpose === 'LOGIN' ? getTestLoginOtpConfig() : null;
   if (isTestRecord && !testOtpRoleForPhone(testConfig, phone)) return res.status(400).json({ success: false, error: 'This verification code is expired. Request a new code.' });
-  await DB.prepare('UPDATE auth_otps SET attempts=attempts+1 WHERE id=?').run(otp.id);
+  const attempt = await DB.prepare("UPDATE auth_otps SET attempts=attempts+1 WHERE id=? AND attempts<5 AND verified_at IS NULL AND expires_at>CURRENT_TIMESTAMP").run(otp.id);
+  if (attempt.changes !== 1) return res.status(400).json({ success: false, error: 'This verification code is expired. Request a new code.' });
   const validCode = isTestRecord
     ? testOtpCodeMatches(testConfig, otp.code_hash, code, phone, purpose)
-    : sha256(code) === otp.code_hash;
+    : safeHexEqual(otpCodeDigest(phone, purpose, code), otp.code_hash);
   if (!validCode) return res.status(400).json({ success: false, error: 'Incorrect verification code.' });
   const token = crypto.randomBytes(32).toString('hex');
-  await DB.prepare('UPDATE auth_otps SET verified_at=CURRENT_TIMESTAMP, verification_token_hash=? WHERE id=?').run(sha256(token), otp.id);
+  await DB.prepare('UPDATE auth_otps SET verified_at=CURRENT_TIMESTAMP, verification_token_hash=?,attempts=0 WHERE id=?').run(sha256(token), otp.id);
   res.json({ success: true, verificationToken: token });
 });
 
@@ -348,6 +345,8 @@ router.post('/login', authLimiter, async (req, res) => {
     }
 
     if (role !== undefined && (typeof role !== 'string' || !['ADMIN', 'DRIVER', 'PASSENGER'].includes(role.trim().toUpperCase()))) return res.status(400).json({ success: false, error: 'Choose a valid account role.' });
+    const reviewRuntime = require('../review/isolation').getReviewRuntime();
+    if (!reviewRuntime) return res.status(410).json({ success: false, code: 'OTP_REQUIRED', error: 'Verify your phone with an SMS code to sign in.' });
     const cleanPhone = phone.trim();
     const canonicalPhone = require('../services/onboarding').normalizePhone(cleanPhone);
     let user;
@@ -370,21 +369,13 @@ router.post('/login', authLimiter, async (req, res) => {
     if (!user) return res.status(401).json({ success: false, error: 'Invalid mobile number or credentials.' });
 
     if (role && user.role !== role.trim().toUpperCase()) {
-      return res.status(403).json({
-        success: false,
-        error: `Access Denied: This account is registered as ${user.role}, not ${role.toUpperCase()}. Please switch to the ${user.role.toLowerCase()} portal.`
-      });
+      return res.status(401).json({ success: false, error: 'Invalid mobile number or credentials.' });
     }
 
     // Production passenger and driver accounts use OTP only. The isolated
     // Google Play reviewer runtime has its own synthetic database, fixtures,
     // and generated demo password, so it may use password login without
     // enabling this path in the live service.
-    const reviewRuntime = require('../review/isolation').getReviewRuntime();
-    if (user.role !== 'ADMIN' && !reviewRuntime) {
-      return res.status(410).json({ success: false, code: 'OTP_REQUIRED', error: 'Sign in with your phone number and SMS code.' });
-    }
-
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
       return res.status(401).json({
@@ -411,7 +402,7 @@ router.post('/login', authLimiter, async (req, res) => {
       fullName: user.fullName,
       phone: user.phone,
       sessionVersion: Number(user.credential_session_version)
-    });
+    }, { expiresIn: user.role === 'ADMIN' ? '8h' : undefined });
 
     res.json({
       success: true,
@@ -443,7 +434,9 @@ router.post('/login-otp', authLimiter, async (req, res) => {
     const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
     const role = String(req.body?.role || '').trim().toUpperCase();
     const verificationToken = typeof req.body?.verificationToken === 'string' ? req.body.verificationToken : '';
-    if (!phone || !verificationToken || !['PASSENGER', 'DRIVER'].includes(role))
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!phone || !verificationToken || !['PASSENGER', 'DRIVER', 'ADMIN'].includes(role) ||
+        (role === 'ADMIN' && (!password || Buffer.byteLength(password, 'utf8') > 72)))
       return res.status(400).json({ success: false, error: 'Enter your phone number and sign-in code.' });
     const canonical = require('../services/onboarding').normalizePhone(phone);
     if (!canonical) return res.status(400).json({ success: false, error: 'Enter a valid mobile number.' });
@@ -464,7 +457,12 @@ router.post('/login-otp', authLimiter, async (req, res) => {
     if (!user && role === 'PASSENGER') return res.status(404).json({ success: false, code: 'NEW_PASSENGER', error: 'Create your passenger account to continue.' });
     if (!user) return res.status(401).json({ success: false, error: 'Unable to sign in. Check your number and code.' });
     user = await loadCredentialSnapshot(user.id, user.role);
-    if (!user || user.role !== role) return res.status(403).json({ success: false, error: 'This account cannot use the selected sign-in option.' });
+    if (!user || user.role !== role) return res.status(401).json({ success: false, error: 'Unable to sign in. Check your number and code.' });
+    if (role === 'ADMIN' && !(await bcrypt.compare(password, user.passwordHash || ''))) {
+      await DB.prepare("UPDATE auth_otps SET attempts=attempts+1,verification_token_hash=CASE WHEN attempts>=4 THEN NULL ELSE verification_token_hash END WHERE id=? AND verification_token_hash=? AND attempts<5")
+        .run(otp.id, sha256(verificationToken));
+      return res.status(401).json({ success: false, error: 'Unable to sign in. Check your number, password and code.' });
+    }
     if (user.role === 'DRIVER' && (user.status === 'PENDING' || !(await isOperationallyEligible(user.id, 'DRIVER'))))
       return res.status(403).json({ success: false, code: 'ONBOARDING_REQUIRED', error: 'Continue your driver application.' });
     if (user.status !== 'ACTIVE') return res.status(403).json({ success: false, code: user.status, error: 'This account is not active.' });
@@ -473,7 +471,7 @@ router.post('/login-otp', authLimiter, async (req, res) => {
     if (consumed.changes !== 1) return res.status(401).json({ success: false, error: 'That sign-in code was already used. Request a new one.' });
 
     const token = signToken({ id: user.id, role: user.role, fullName: user.fullName, phone: user.phone,
-      sessionVersion: Number(user.credential_session_version) });
+      sessionVersion: Number(user.credential_session_version) }, { expiresIn: user.role === 'ADMIN' ? '8h' : undefined });
     res.json({ success: true, token, user: { id: user.id, role: user.role, fullName: user.fullName,
       phone: user.phone, email: user.email, status: user.status, licenseNumber: user.licenseNumber,
       companyName: user.companyName, assignedVehiclePlate: user.assignedVehiclePlate,

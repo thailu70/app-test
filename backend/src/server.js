@@ -660,6 +660,8 @@ async function initializeFeatureSchemas() {
   await DB.prepare("CREATE TABLE IF NOT EXISTS app_settings (key VARCHAR(100) PRIMARY KEY, value TEXT NOT NULL DEFAULT '', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)").run();
   await DB.prepare("CREATE TABLE IF NOT EXISTS auth_otps (id VARCHAR(100) PRIMARY KEY, phone VARCHAR(40) NOT NULL, purpose VARCHAR(40) NOT NULL, code_hash VARCHAR(128) NOT NULL, verification_token_hash VARCHAR(128), expires_at TIMESTAMP NOT NULL, verified_at TIMESTAMP, attempts INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)").run();
   await DB.prepare("CREATE INDEX IF NOT EXISTS idx_auth_otps_phone ON auth_otps(phone, purpose, created_at)").run();
+  await DB.prepare("CREATE TABLE IF NOT EXISTS auth_otp_send_limits (phone_key VARCHAR(64) PRIMARY KEY, window_started_ms BIGINT NOT NULL, send_count INTEGER NOT NULL, last_sent_ms BIGINT NOT NULL)").run();
+  await DB.prepare("CREATE INDEX IF NOT EXISTS idx_auth_otp_send_limits_last_sent ON auth_otp_send_limits(last_sent_ms)").run();
   await require('./services/phone-sms-gateway').initPhoneSmsGatewaySchema(DB);
 }
 

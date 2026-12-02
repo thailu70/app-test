@@ -70,6 +70,8 @@
 @media(max-width:740px){.sidebar .brand{align-items:center}.sidebar .brand-logo{width:145px}.brand-login .brand-logo{width:184px}.admin-access-panel #admin-create-form{padding:15px}.role-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:460px){.role-grid{grid-template-columns:1fr}.admin-access-panel table{min-width:620px}}
 
+.login-otp-step{display:flex;flex-direction:column;gap:9px;margin-top:8px}.login-otp-step[hidden]{display:none}.login-otp-actions{display:flex;gap:8px;flex-wrap:wrap}.login-otp-actions .btn{flex:1;min-width:120px}
+
 /* Keep the admin shell inside the viewport; let only the compact mobile nav scroll. */
 .app-shell{width:100%;max-width:100vw;min-width:0;overflow-x:clip;grid-template-columns:minmax(0,1fr)}
 .sidebar,.main-area{min-width:0;max-width:100%}

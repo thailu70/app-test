@@ -7,6 +7,7 @@ const { DB } = require('../db');
 const { initProfileSchema } = require('./profile-schema');
 const { commuteQuote, commuteEndpoints, vehicleMonthlyPrice } = require('./commute-quote');
 const { accountPhonePolicy } = require('./account-phone-policy');
+const { ensureOtpSendLimitSchema, reserveOtpSendInTransaction } = require('./otp-send-limits');
 const { loadCredentialSnapshot } = require('./account-sessions');
 const { getTestLoginOtpConfig, isTestOtpRecordHash, isConfiguredTestOtpRecord } = require('./test-login-otp');
 
@@ -538,6 +539,7 @@ function createOnboardingService({ db = DB, sendSms = require('./afro-sms').send
   }
   async function requestOtp(id, role) {
     const challenge = crypto.randomUUID(), code = String(crypto.randomInt(100000, 1000000));
+    await ensureOtpSendLimitSchema(db);
     const account = await transact(async tx => {
       const { account, record } = await lock(tx, id, role), phone = normalizePhone(account.phone);
       if (!phone) fail(400, 'Update your account phone before requesting a code.');
@@ -546,6 +548,8 @@ function createOnboardingService({ db = DB, sendSms = require('./afro-sms').send
       if (previous && now() - Date.parse(previous.requested_at) < 60000) fail(429, 'Wait 60 seconds before requesting another code.');
       const sameWindow = previous && now() - Date.parse(previous.window_start) < 3600000;
       if (sameWindow && previous.resend_count >= 5) fail(429, 'Too many verification requests. Try again in one hour.');
+      const sendLimit = await reserveOtpSendInTransaction(tx, phone, now());
+      if (!sendLimit.allowed) fail(429, 'Wait before requesting another verification code.');
       if (record.normalized_phone !== phone) {
         if (!(await phoneAvailable(phone, id, tx))) fail(409, 'This phone number is already registered.');
         await tx.prepare('UPDATE onboarding_accounts SET normalized_phone=? WHERE account_id=?').run(phone, id);

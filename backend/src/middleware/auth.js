@@ -14,8 +14,8 @@ function resolveJwtSecret() {
 const JWT_SECRET = resolveJwtSecret();
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '30d';
 
-function signToken(payload) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+function signToken(payload, options = {}) {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: options.expiresIn || JWT_EXPIRES_IN });
 }
 
 function verifyToken(token) {
@@ -33,6 +33,9 @@ function verifyToken(token) {
 async function resolveActivePrincipal(token) {
   const decoded = verifyToken(token);
   if (!decoded || typeof decoded.id !== 'string' || !decoded.id) return null;
+  // Privileged browser sessions are intentionally shorter than passenger/driver sessions.
+  if (String(decoded.role || '').toUpperCase() === 'ADMIN' &&
+      (!Number.isFinite(Number(decoded.iat)) || Date.now() / 1000 - Number(decoded.iat) > 8 * 60 * 60)) return null;
   // Recruitment credentials can only be used by the dedicated onboarding router.
   if (decoded.scope !== undefined || decoded.aud === 'routepass-onboarding') return null;
   if (!await require('../services/account-sessions').sessionIsCurrent(decoded)) return null;
