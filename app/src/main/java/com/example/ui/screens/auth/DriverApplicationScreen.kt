@@ -8,6 +8,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -44,7 +46,8 @@ internal fun driverApplicationStatus(progress: DriverApplicationProgress): Strin
 
 @Composable
 internal fun DriverApplicationScreen(applications: DriverApplicationRepository, language: AppLanguage,
-    onLanguage: (AppLanguage) -> Unit, onBack: () -> Unit, onSignIn: () -> Unit, modifier: Modifier = Modifier) {
+    onLanguage: (AppLanguage) -> Unit, onBack: () -> Unit, onSignIn: () -> Unit, modifier: Modifier = Modifier,
+    providedListState: LazyListState? = null) {
     val state by applications.state.collectAsState()
     val snapshot = state.application ?: return
     val account = snapshot.account ?: return
@@ -101,7 +104,7 @@ internal fun DriverApplicationScreen(applications: DriverApplicationRepository, 
         else -> kind
     }
     Box(modifier.fillMaxSize().background(CommuteCream).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-        LazyColumn(Modifier.fillMaxSize().testTag("driver_application_screen"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(state = providedListState ?: rememberLazyListState(), modifier = Modifier.fillMaxSize().testTag("driver_application_screen"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack, enabled = !state.busy, modifier = Modifier.size(40.dp)) { Icon(Icons.Default.ArrowBack, t("Back", "ተመለስ", "Deebi'i"), tint = CommuteInk) }

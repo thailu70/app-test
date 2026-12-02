@@ -3,8 +3,14 @@ package com.example
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListPrefetchScope
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.layout.NestedPrefetchScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -58,6 +64,7 @@ class IntercityLayoutTest {
         return image
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     private fun mount(api: FakeApi): IntercityPassengerViewModel {
         val model = IntercityPassengerViewModel(api, MemoryStore(), ioDispatcher = Dispatchers.Unconfined)
         val mobilityApi = java.lang.reflect.Proxy.newProxyInstance(MobilityApi::class.java.classLoader, arrayOf(MobilityApi::class.java)) { _, method, _ ->
@@ -69,7 +76,14 @@ class IntercityLayoutTest {
         } as MobilityApi
         val mobility = MobilityViewModel(mobilityApi, MemoryStore(), ioDispatcher = Dispatchers.Unconfined)
         compose.setContent {
-            MyApplicationTheme { IntercityPassengerScreen(AppLanguage.ENGLISH, {}, {}, providedViewModel = model, providedMobilityViewModel = mobility) }
+            MyApplicationTheme {
+                IntercityPassengerScreen(AppLanguage.ENGLISH, {}, {}, providedViewModel = model, providedMobilityViewModel = mobility,
+                    providedListState = rememberLazyListState(prefetchStrategy = object : LazyListPrefetchStrategy {
+                        override fun LazyListPrefetchScope.onScroll(delta: Float, layoutInfo: LazyListLayoutInfo) = Unit
+                        override fun LazyListPrefetchScope.onVisibleItemsUpdated(layoutInfo: LazyListLayoutInfo) = Unit
+                        override fun NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) = Unit
+                    }))
+            }
         }
         compose.waitUntil(10_000) { model.state.value.searchCompleted && !model.state.value.busy }
         return model

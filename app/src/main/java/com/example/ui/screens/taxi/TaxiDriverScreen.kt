@@ -50,7 +50,10 @@ import kotlinx.coroutines.launch
     val model = taxiViewModel(true, true)
     TaxiDriverContent(user?.id.orEmpty(), model, onExit, main = main,
         language = language,
-        showDailyCommute = user?.driverServiceType == "DAILY_COMMUTE",
+        // Route discovery is read-only and should remain available to taxi,
+        // cargo, group-travel, and daily-commute drivers. Assignment and trip
+        // operations remain restricted to their approved service portal.
+        showDailyCommute = true,
         onCargoPortal = onCargoPortal?.takeIf { user?.driverServiceType in setOf("CARGO", "GROUP_TRAVEL") },
         cargoPortalLabel = if (user?.driverServiceType == "GROUP_TRAVEL") "Group travel portal" else "Cargo portal",
         onSignOut = onSignOut)

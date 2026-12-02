@@ -426,6 +426,11 @@ test("ride lifecycle, metering, shared seats, privacy and credit are transaction
       assert.equal(done.settlement, "CAPTURED");
       assert.equal(done.location, undefined);
       await service.complete(acceptedDriver, ride.id, position(9.01, 38.76));
+      const availability = await DB.prepare(
+        "SELECT online,vehicle_id FROM ride_availability WHERE driver_id=?",
+      ).get(acceptedDriver.id);
+      assert.equal(Number(availability.online), 1, "Completing a taxi ride restores driver availability.");
+      assert.equal(availability.vehicle_id, acceptedDriver.id + "vehicle");
       const w = await DB.prepare(
         "SELECT * FROM mobility_wallets WHERE driver_id=?",
       ).get(acceptedDriver.id);
@@ -698,6 +703,11 @@ test("ride lifecycle, metering, shared seats, privacy and credit are transaction
         Number(before.balance_cents) - 700,
       );
       assert.equal(Number(after.held_cents), 0);
+      const availability = await DB.prepare(
+        "SELECT online,vehicle_id FROM ride_availability WHERE driver_id=?",
+      ).get(acceptedDriver.id);
+      assert.equal(Number(availability.online), 1, "Completing a shared trip restores driver availability.");
+      assert.equal(availability.vehicle_id, acceptedDriver.id + "vehicle");
       assert.equal(
         (await service.sharedTrip(shared.id, owner)).trip.location,
         undefined,

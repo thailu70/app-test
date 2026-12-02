@@ -3,6 +3,12 @@ package com.example
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListPrefetchScope
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.layout.NestedPrefetchScope
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
@@ -22,6 +28,7 @@ import com.example.data.api.UserDto
 import com.example.data.api.VehicleTypeOption
 import com.example.data.api.VehicleTypesResponse
 import com.example.data.api.DriverApplicationInput
+import com.example.data.api.DriverApplicationDocument
 import com.example.data.api.DriverApplicationResponse
 import com.example.data.api.DriverApplicationAccount
 import com.example.data.api.DriverApplicationProgress
@@ -151,15 +158,22 @@ class AuthLayoutTest {
         ApiClient.setAuthToken(null)
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     private fun show(role: AppRole, signup: Boolean = false, customRoute: Boolean = false, fontScale: Float = 1f, taxi: Boolean = false) {
         compose.setContent {
             val density = LocalDensity.current
+            val applicationListState = rememberLazyListState(prefetchStrategy = object : LazyListPrefetchStrategy {
+                override fun LazyListPrefetchScope.onScroll(delta: Float, layoutInfo: LazyListLayoutInfo) = Unit
+                override fun LazyListPrefetchScope.onVisibleItemsUpdated(layoutInfo: LazyListLayoutInfo) = Unit
+                override fun NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) = Unit
+            })
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 MyApplicationTheme {
                     AuthScreen(model, initialPortal = role, initialRegisterMode = signup,
                         initialRouteId = if (role == AppRole.PASSENGER && !customRoute) "route-auth-test" else null,
                         initialRouteName = if (customRoute) "Requested commuter route" else if (role == AppRole.PASSENGER) "Bole → CMC" else null,
-                        initialServiceTier = "Economy", initialTaxi = taxi)
+                        initialServiceTier = "Economy", initialTaxi = taxi,
+                        providedDriverApplicationListState = applicationListState)
                 }
             }
         }
@@ -448,10 +462,12 @@ class AuthLayoutTest {
         assertFalse(model.isAuthenticated.value)
 
         applicationResponse = applicationResponse.copy(account = applicationResponse.account!!.copy(status = "ACTIVE"),
-            onboarding = applicationResponse.onboarding!!.copy(reviewStatus = "APPROVED", reviewReady = true))
+            onboarding = applicationResponse.onboarding!!.copy(reviewStatus = "APPROVED", reviewNote = "", reviewReady = true,
+                documents = listOf(DriverApplicationDocument("LICENSE", "2026-12-01T00:00:00Z"))))
         applicationNode("driver_application_refresh").performClick()
         compose.waitUntil(5_000) { model.driverApplications.state.value.application?.approved == true }
         applicationNode("driver_application_portal_signin").assertIsEnabled()
+        compose.onNodeWithTag("driver_application_feedback").assertDoesNotExist()
         assertFalse("An application refresh cannot create an operational login", model.isAuthenticated.value)
         assertNull(ApiClient.getAuthToken())
         capture("09-driver-application-approved")

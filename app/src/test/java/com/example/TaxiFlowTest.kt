@@ -115,6 +115,35 @@ class TaxiFlowTest {
         assertEquals(listOf("dashboard"), calls)
         assertTrue("the frequent refresh must ask for active data only", live)
     }
+    @Test fun `completing a taxi ride returns driver online with assigned vehicle`() = runTest(dispatcher) {
+        val vehicleId = "vehicle-fixture"
+        val activeRide = ride.copy(status = "IN_PROGRESS", vehicleId = vehicleId)
+        val completedRide = activeRide.copy(status = "COMPLETED")
+        var availabilityBody: Map<*, *>? = null
+        val vm = TaxiViewModel(fake { name, args ->
+            when (name) {
+                "catalog", "shared" -> initial(name)
+                "dashboard" -> Response.success(TaxiResponse(true, eligible = true, online = false,
+                    vehicles = listOf(TaxiVehicle(vehicleId)), ride = activeRide))
+                "complete" -> Response.success(TaxiResponse(true, ride = completedRide))
+                "availability" -> {
+                    availabilityBody = args[0] as Map<*, *>
+                    Response.success(TaxiResponse(true, eligible = true, online = true,
+                        vehicles = listOf(TaxiVehicle(vehicleId))))
+                }
+                else -> error("Unexpected API call $name")
+            }
+        }, true, true, { _, _ -> 4L })
+        advanceUntilIdle()
+        vm.complete(mapOf("latitude" to 9.0, "longitude" to 38.7))
+        advanceUntilIdle()
+
+        assertEquals(true, availabilityBody?.get("online"))
+        assertEquals(vehicleId, availabilityBody?.get("vehicleId"))
+        assertEquals(true, vm.state.value.dashboard?.online)
+        assertNull(vm.state.value.ride)
+        assertEquals("Trip completed. You are back online.", vm.state.value.message)
+    }
     @Test fun `wire adapter preserves null fare requested group and never invents a boarding PIN`() {
         val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
         val result = moshi.adapter(TaxiResponse::class.java).fromJson("""{"success":true,"ride":{"id":"r","fareEtb":null},"trip":{"id":"s","status":"REQUESTED","farePerSeatEtb":null}}""")!!

@@ -40,3 +40,48 @@ The operator’s checks reported HTTP 200 from both the container-local and publ
 ## Audit limitations
 
 This is a code audit and CI-backed prototype effort, not a penetration test, regulatory review, payment certification, Android device acceptance run, or proof of VPS deployment. The prior audit dated 2026-10-09 has been superseded by this report.
+
+## 2026-12-01 follow-up
+
+**Current release candidate:** Android debug build `1.1.91` / version code `94` (`live.passo.app`). The production API readiness endpoint returned `READY` during this follow-up. No backend source changed in this follow-up, so the running backend was not redeployed.
+
+### Changes and checks
+
+- Driver taxi/shared-call portal now exposes the read-only Daily Commute route browser for all driver service types. Browsing public routes does not grant commute assignment or trip permissions; those remain in their approved service portals.
+- Full Android unit-test run completed across 47 classes: **276 tests passed, 0 failures, 0 errors, 0 skipped**. Classes ran in isolated test processes to avoid Robolectric Compose state leaking between suites.
+- The focused regressions also passed separately: driver GPS/background service/readiness/push/taxi-flow tests (42), driver assignments and roster (9), passenger assignment (3), intercity layouts and tickets (4), and passenger/driver/service layout and navigation (41). These checks are included in the full-run total above.
+- `AuthLayoutTest` was rerun after its approval fixture was corrected; all 17 tests passed. The fixture now clears the prior correction note and marks the license uploaded, matching the backend approval response. Its application screen receives a no-prefetch list state in tests while normal screens use Compose's default list behavior.
+- Debug APK assembly succeeded with Android SDK AAPT2. `aapt` confirmed `live.passo.app` version `1.1.91` / code `94`, and `apksigner` verified its APK Signature Scheme v2 signature. Artifact: `artifacts/Passo-Mobility-1.1.91-debug.apk` (79,497,551 bytes), SHA-256: `64305034DFE9F26273D09E749F810C49FC638F2413267DDD6E7426534986F179`. This is a debug-signed install build, not a Play upload bundle.
+- The unchanged backend revision passed 438 supported automated tests, with 0 failures. Two PostgreSQL tests requiring a disposable `DATABASE_URL` and two Compose scripts requiring piped input were excluded. This follow-up made no backend-code changes.
+- The APK installed on the Pixel 8 emulator and Android reported the app activity start successfully. The emulator then showed a System UI / launcher not responding state, so it did not provide a stable app-screen acceptance check. ADB now lists no devices.
+
+### Release decision and remaining checks
+
+This is **not a 100% production-readiness certification**. No two-phone taxi, group ride/travel, cargo, commute, GPS, SMS, or push-notification journey was performed in this follow-up. Live SMS through the selected phone-SIM gateway and actual Firebase delivery therefore remain unverified here. ADB hardware acceptance is still required, including received SMS content, driver/passenger matching, foreground/background GPS, and audible/vibrating notifications. Restore testing for backups, production alerting, and real-load validation also remain release gates. Telebirr remains explicitly out of scope for the current pilot.
+
+Google Play was not updated.
+
+### Additional focused server verification (2026-12-01)
+
+- Re-ran the taxi ride, phone SMS gateway, mobility push and ride push suites against isolated SQLite fixtures: **39 tests passed, 0 failed**. The taxi cases include a seven-minute GPS traffic stop, GPS drift, automatic wait ending when movement resumes, stopping short of the planned destination, and the English street-pickup completion SMS.
+- In the seven-minute traffic-stop fixture, one accurate GPS sample arrives each minute and the configured free allowance is one minute. The server reports five billable minutes. The fare meter remains GPS-evidence based: when samples become stale or inaccurate it pauses the verified waiting window instead of charging for an unobserved interval. This test does not reproduce or explain a physical phone showing `00:00`; its submitted GPS history must be inspected on a device.
+- SMS tests prove one encrypted job per event key and that multipart payloads and gateway acknowledgement handling work in fixtures. The gateway acknowledgement confirms Android's send result, not delivery to the recipient handset. No live SMS was sent during this continuation.
+- Push tests cover FCM HTTP v1 request signing, token scoping, deduplication and retry behavior with a fake provider. They do not prove delivery through the production Firebase project or audible/vibration behavior on a physical phone.
+- No backend source changed during this continuation, so no VPS deploy was performed. The Android app source and APK are unchanged from the `1.1.91` candidate above. ADB still lists no connected devices, and Google Play remains unchanged.
+
+### Completion-state regression follow-up (2026-12-01)
+
+- Added Android coverage for the driver taxi completion path: it must submit `online=true` with the assigned vehicle ID, restore the online dashboard state, and clear the completed ride. The focused `TaxiFlowTest` run passed **15 tests, 0 failures, 0 errors**.
+- Added backend assertions that taxi and shared-trip completion leave the driver online with the assigned vehicle. The focused `rides-test.js` run passed **29 tests, 0 failures**.
+- `git diff --check` reported no whitespace errors; only expected LF-to-CRLF notices appeared. The repository has no checked-in `gradlew.bat`, so Android unit tests were run with the cached Gradle 9.3.1 distribution and Android Studio's bundled Java runtime.
+- These additions are test-only. The app source and artifact did not change; the latest local debug APK remains `1.1.91` / code `94`, SHA-256 `64305034DFE9F26273D09E749F810C49FC638F2413267DDD6E7426534986F179`. No backend source changed, so VPS deployment was unnecessary. No phone hardware was available for live acceptance, and Google Play was not updated.
+
+### WebSocket security hardening and deployment (2026-12-01)
+
+- Updated the backend `ws` dependency from `8.22.0` to `8.23.0` after confirming the older version was affected by `GHSA-37g9-w4hg-h9qr`. The public WebSocket server now caps incoming frames at 64 KiB and disables per-message compression.
+- Added a regression proving an oversized WebSocket frame closes with code `1009`. The focused WebSocket, ride, and mobility suites passed **39 tests**. A live probe inside the rebuilt VPS API container also received close code `1009` for a 70 KiB frame.
+- Updated the route-stop test fixture to assign its test administrator the explicit `SUPER_ADMIN` role, matching the current admin authorization model. Route identity and approval suites passed **17 tests**.
+- The complete runnable backend test set passed **439 tests, 0 failures** in 136 seconds. The two PostgreSQL-only cases require a disposable `DATABASE_URL`; the review and Traefik checks are Compose-input scripts and were not part of that Node test run. Docker Compose configuration itself was inspected on the VPS.
+- Backed up the three VPS files before editing under `/var/backups/routepass/ws-security-20261201-043351`. Rebuilt and restarted the API using both `docker-compose.yml` and `docker-compose.traefik.yml`; the override is required for the public Traefik labels. Final VPS checks showed the API and PostgreSQL healthy, public `/api/ready` returning `READY`, and the WebSocket payload limit active.
+- `:app:assembleDebug` completed successfully; Gradle reported all 39 tasks up-to-date. The verified installable APK is still `1.1.91` / code `94` because this continuation changed backend code only. APK Signature Scheme v2 verification passed. SHA-256 remains `64305034DFE9F26273D09E749F810C49FC638F2413267DDD6E7426534986F179`.
+- No Google Play changes were made. No phones were available or used in this continuation; actual SMS delivery through the selected phone-SIM gateway, production Firebase delivery, background GPS behavior, and two-phone ride/cargo/group/commute acceptance remain unverified. This audit is not a 100% production certification.

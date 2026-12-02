@@ -11,6 +11,7 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'routepass-stop-ide
 process.env.JWT_SECRET = 'route-stop-identity-tests-authentication-secret';
 const { DB } = require('../src/db');
 const { signToken } = require('../src/middleware/auth');
+const { initAdminAccessSchema } = require('../src/services/admin-access');
 
 test('route editing preserves passenger stop references without guessing unrelated stop identities', async t => {
   const express = require('express');
@@ -24,6 +25,8 @@ test('route editing preserves passenger stop references without guessing unrelat
     await DB.prepare('INSERT INTO users(id,role,fullName,phone,passwordHash,status) VALUES(?,?,?,?,?,?)')
       .run(id, role, id, '+251-' + id, 'unused-test-password', 'ACTIVE');
   }
+  await initAdminAccessSchema(DB);
+  await DB.prepare("INSERT INTO admin_access_roles(user_id,role_key,assigned_by) VALUES('stop_admin','SUPER_ADMIN','stop_admin')").run();
   const token = signToken({ id: 'stop_admin', role: 'ADMIN' });
   const put = async (routeId, body) => {
     const response = await fetch(`${base}/api/routes/${routeId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });

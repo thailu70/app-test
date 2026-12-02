@@ -3,6 +3,13 @@ package com.example
 import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListPrefetchScope
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.layout.NestedPrefetchScope
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -107,6 +114,7 @@ class DriverAssignmentsLoadingTest {
     private fun <T> unavailable(): Response<T> = Response.error(503,
         "{\"error\":\"Auxiliary service unavailable\"}".toResponseBody("application/json".toMediaType()))
 
+    @OptIn(ExperimentalFoundationApi::class)
     private fun showDriver(registryOwner: ActivityResultRegistryOwner? = null) {
         val operations = Proxy.newProxyInstance(DriverOperationsApi::class.java.classLoader,
             arrayOf(DriverOperationsApi::class.java)) { proxy, method, args ->
@@ -190,7 +198,12 @@ class DriverAssignmentsLoadingTest {
                     providedMobilityApi = mapApi,
                     mapTileDownloadsEnabled = false,
                     assignmentRefreshIntervalMs = null,
-                    clockTickIntervalMs = null
+                    clockTickIntervalMs = null,
+                    providedListState = rememberLazyListState(prefetchStrategy = object : LazyListPrefetchStrategy {
+                        override fun LazyListPrefetchScope.onScroll(delta: Float, layoutInfo: LazyListLayoutInfo) = Unit
+                        override fun LazyListPrefetchScope.onVisibleItemsUpdated(layoutInfo: LazyListLayoutInfo) = Unit
+                        override fun NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) = Unit
+                    })
                 )
             }
             }

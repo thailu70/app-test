@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -55,7 +56,8 @@ internal fun IntercityPassengerScreen(
     language: AppLanguage, onLanguage: (AppLanguage) -> Unit, onExit: () -> Unit,
     modifier: Modifier = Modifier, providedViewModel: IntercityPassengerViewModel? = null,
     providedMobilityViewModel: MobilityViewModel? = null,
-    accountName: String = "", accountPhone: String = ""
+    accountName: String = "", accountPhone: String = "",
+    providedListState: LazyListState? = null
 ) {
     val context = LocalContext.current
     val factory = remember(context.applicationContext) {
@@ -74,7 +76,7 @@ internal fun IntercityPassengerScreen(
             accountName = accountName, accountPhone = accountPhone)
         return
     }
-    val contentListState = rememberLazyListState()
+    val contentListState = providedListState ?: rememberLazyListState()
     // Kept in memory at screen scope so scrolling the card cannot discard typed digits.
     var verificationCode by remember(state.booking?.id, state.testOtpResendAt, state.testVerificationPending) { mutableStateOf("") }
     LaunchedEffect(state.testVerificationPending) {

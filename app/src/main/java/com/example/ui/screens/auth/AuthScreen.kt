@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,11 +50,13 @@ fun AuthScreen(
     initialRouteName: String? = null,
     initialServiceTier: String? = null,
     initialTaxi: Boolean = false,
+    providedDriverApplicationListState: LazyListState? = null,
     onExit: () -> Unit = {}
 ) {
     if (initialPortal != AppRole.ADMIN) {
         NativeAuthFlow(viewModel, initialPortal ?: AppRole.PASSENGER, initialRegisterMode,
-            initialRouteId, initialRouteName, initialServiceTier, onExit, modifier, taxiPassenger = initialTaxi)
+            initialRouteId, initialRouteName, initialServiceTier, onExit, modifier, taxiPassenger = initialTaxi,
+            driverApplicationListState = providedDriverApplicationListState)
         return
     }
     val context = LocalContext.current

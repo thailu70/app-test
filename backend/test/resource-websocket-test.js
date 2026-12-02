@@ -71,7 +71,7 @@ function connect(t) {
     });
   }
   async function request(value) { socket.send(JSON.stringify(value)); return message(); }
-  return { opened, closed, message, request, messages };
+  return { socket, opened, closed, message, request, messages };
 }
 
 test('busy server closes new WebSockets with 1013 and normal guest authentication resumes after recovery', { timeout: 10000 }, async t => {
@@ -118,4 +118,13 @@ test('existing WebSocket heartbeats continue while work pauses and normal author
   assert.equal(unauthorized.type, 'GPS_REJECTED');
   assert.equal(unauthorized.reason, 'UNAUTHORIZED_DRIVER');
   assert.equal((await existing.request({ type: 'PING' })).type, 'PONG');
+});
+
+test('oversized untrusted WebSocket messages are rejected at the configured payload limit', { timeout: 10000 }, async t => {
+  const client = connect(t);
+  await client.opened;
+  assert.equal((await client.message()).type, 'CONNECTION_ESTABLISHED');
+  client.socket.send(JSON.stringify({ type: 'PING', ignored: 'x'.repeat(70 * 1024) }));
+  const close = await client.closed;
+  assert.equal(close.code, 1009);
 });

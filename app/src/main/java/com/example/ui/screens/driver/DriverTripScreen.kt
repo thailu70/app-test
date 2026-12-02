@@ -41,6 +41,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -98,7 +100,8 @@ fun DriverTripScreen(
     onPrivacy: (() -> Unit)? = null,
     onSignOut: (() -> Unit)? = null,
     assignmentRefreshIntervalMs: Long? = 20_000L,
-    clockTickIntervalMs: Long? = 30_000L
+    clockTickIntervalMs: Long? = 30_000L,
+    providedListState: LazyListState? = null
 ) {
     val locationContext = LocalContext.current
     var locationPermissionGranted by remember { mutableStateOf(
@@ -297,7 +300,8 @@ fun DriverTripScreen(
     Box(modifier.fillMaxSize().background(com.example.ui.screens.passenger.CommuteCream)) {
         DriverLocationReporter({ gpsStatus = it }, onFix = { freshFix = it; clockNow = System.currentTimeMillis() },
             permissionRequest = locationPermissionRequest, onPermissionChanged = { locationPermissionGranted = it })
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp).smoothPortalMotion(section, animateInitial = false),
+        LazyColumn(state = providedListState ?: rememberLazyListState(),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp).smoothPortalMotion(section, animateInitial = false),
             contentPadding = PaddingValues(top = 14.dp, bottom = 104.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (section == "Home") item {
                 DriverGreeting(currentUser?.id.orEmpty(), currentUser?.fullName.orEmpty(), language, clockNow, onProfile = { documentsOpen = true })

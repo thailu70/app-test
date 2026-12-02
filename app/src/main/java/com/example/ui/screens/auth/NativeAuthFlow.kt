@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -71,7 +72,8 @@ internal fun authText(language: AppLanguage, en: String, am: String, om: String)
 @Composable
 internal fun NativeAuthFlow(
     model: MainViewModel, role: AppRole, initialRegister: Boolean, routeId: String?, routeName: String?,
-    tier: String?, onExit: () -> Unit, modifier: Modifier = Modifier, taxiPassenger: Boolean = false
+    tier: String?, onExit: () -> Unit, modifier: Modifier = Modifier, taxiPassenger: Boolean = false,
+    driverApplicationListState: LazyListState? = null
 ) {
     val language by model.currentLanguage.collectAsState()
     val routes by model.allRoutes.collectAsState()
@@ -253,7 +255,8 @@ internal fun NativeAuthFlow(
         LaunchedEffect(applicationState.application?.account?.id) { draft.password = ""; draft.confirmation = "" }
         DriverApplicationScreen(model.driverApplications, language, model::setLanguage,
             onBack = { model.driverApplications.close(); register = false; step = 0; onExit() },
-            onSignIn = { model.driverApplications.close(); register = false; step = 0; draft.password = ""; message = null }, modifier = modifier)
+            onSignIn = { model.driverApplications.close(); register = false; step = 0; draft.password = ""; message = null },
+            modifier = modifier, providedListState = driverApplicationListState)
         return
     }
     if (help) {

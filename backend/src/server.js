@@ -230,7 +230,9 @@ app.use((err, req, res, next) => {
 
 // HTTP & WebSocket Server Setup
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+// WebSocket messages are small JSON control/GPS updates; keep the public socket
+// from buffering arbitrary upload-sized frames in the API process.
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024, perMessageDeflate: false });
 
 const clients = new Set();
 // In-memory cache for live vehicle locations to avoid unnecessary DB writes on every second update
