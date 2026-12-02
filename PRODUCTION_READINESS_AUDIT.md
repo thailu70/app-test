@@ -94,3 +94,13 @@ Google Play was not updated.
 - Installed that APK to the Pixel 8 AVD and Android accepted the app launch command. The AVD then consumed heavy CPU and ADB screenshot capture did not complete; the emulator was stopped. Therefore this is an install/launch smoke attempt, not a visual screen acceptance pass.
 - No backend code changed since the deployed WebSocket hardening. The production health/readiness and 64 KiB frame-limit checks from the prior section still apply; no additional VPS deployment was needed.
 - No physical phones were available. The selected SMS mode remains phone-SIM, so recipient delivery, multi-part SMS, Firebase delivery/audio, real background GPS, and two-device taxi/street pickup, cargo, group, and daily-commute journeys remain unverified. Google Play was not updated; Telebirr remains outside this pilot.
+
+### Live readiness follow-up (2026-12-01)
+
+- Public `https://passo.live/api/ready` returned HTTP 200 with `READY`.
+- The live Admin integration health page reports the selected phone-SIM gateway is offline: zero paired phones online and 14 failed sends. Its latest failure is that the phone did not process the message before expiry. Keep the selected provider unchanged; SMS delivery cannot be validated until the paired gateway is online.
+- Live Admin reports FCM credentials configured but no successful device delivery recorded. This confirms configuration visibility, not end-to-end push delivery; a registered app device is needed to complete that check.
+- Fresh focused backend run passed `rides-test.js` (33 cases), `phone-sms-gateway-test.js`, and `mobility-push-test.js` with zero failures. These exercise ride state, automatic GPS waiting/fare, street-pickup completion SMS content, group ride booking/seat concurrency, phone-gateway encryption/queueing, push delivery policy, and FCM HTTP v1 request handling with a mock provider.
+- Rebuilt `:app:assembleDebug` successfully; Gradle reported all 39 tasks up-to-date. The artifact is `live.passo.app` v1.1.91 / code 94 and matches the current build output. APK v2 signature verification passed. SHA-256: `64305034DFE9F26273D09E749F810C49FC638F2413267DDD6E7426534986F179`.
+- The Hostinger Web Terminal session timed out during this follow-up, and no backend source changed, so no additional VPS deploy was needed. No Google Play changes were made.
+- ADB detected no physical phones. The prior Pixel AVD attempt was unstable; visual UI acceptance and live two-phone end-to-end trips remain open. Do not treat these checks as production certification or a 100% readiness sign-off.
