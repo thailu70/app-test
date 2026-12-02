@@ -104,3 +104,10 @@ Google Play was not updated.
 - Rebuilt `:app:assembleDebug` successfully; Gradle reported all 39 tasks up-to-date. The artifact is `live.passo.app` v1.1.91 / code 94 and matches the current build output. APK v2 signature verification passed. SHA-256: `64305034DFE9F26273D09E749F810C49FC638F2413267DDD6E7426534986F179`.
 - The Hostinger Web Terminal session timed out during this follow-up, and no backend source changed, so no additional VPS deploy was needed. No Google Play changes were made.
 - ADB detected no physical phones. The prior Pixel AVD attempt was unstable; visual UI acceptance and live two-phone end-to-end trips remain open. Do not treat these checks as production certification or a 100% readiness sign-off.
+
+### Android dependency security follow-up (2026-12-01)
+
+- A fresh OSV batch check of the Android `debugRuntimeClasspath` found `com.google.guava:guava:33.3.1-android`, affected by [GHSA-xxph-c9ww-hj94](https://github.com/google/guava/security/advisories/GHSA-xxph-c9ww-hj94). Added a Gradle dependency constraint to `33.7.2-android`, the vendor-patched Android release, and bumped the debug package to `1.1.92` / code `95`.
+- Re-resolved 304 Android runtime coordinates; the patched graph returned zero advisories from the OSV query. A separate check of 157 locked backend npm packages also returned zero advisories.
+- `:app:assembleDebug` succeeded, and the filtered Android suites `TaxiFlowTest` (15) and `MobilityPushTest` (8) passed with 0 failures/errors. APK v2 signature verification passed. Artifact: `artifacts/Passo-Mobility-1.1.92-debug.apk`; SHA-256 `1F5AF1CE48F46BAF2335146BBBEB1E87022C1ABE9D5F6986DE36729DD6B0B01A`.
+- No app-server code changed, so no new VPS deployment was required. The latest APK is local only. Admin still reports the selected phone-SIM gateway offline and no successful FCM device delivery; no SMS was sent, no physical phone was available, and no Google Play changes were made.
