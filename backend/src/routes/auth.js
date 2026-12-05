@@ -10,16 +10,13 @@ const { sendOtpSms } = require('../services/afro-sms');
 const { accountPhonePolicy } = require('../services/account-phone-policy');
 const { createOnboardingService, OnboardingError, isOperationallyEligible, getDriverServiceType, normalizePhone: normalizeAccountPhone } = require('../services/onboarding');
 const { getTestLoginOtpConfig, testOtpRoleForPhone, storedTestOtpHash,
-  isTestOtpRecordHash, isConfiguredTestOtpRecord, testOtpCodeMatches } = require('../services/test-login-otp');
+  isTestOtpRecordHash, isConfiguredTestOtpRecord } = require('../services/test-login-otp');
+const { otpCodeDigest, matchesAuthOtp } = require('../services/auth-otp-code');
 const phoneSmsGateway = require('../services/phone-sms-gateway');
 const { loadCredentialSnapshot } = require('../services/account-sessions');
 const { ensureOtpSendLimitSchema, reserveOtpSendInTransaction } = require('../services/otp-send-limits');
 const { resolveCommuteFare, saveSubscriptionTerms } = require('../services/commute-pricing');
 const sha256 = value => crypto.createHash('sha256').update(String(value)).digest('hex');
-const otpCodeDigest = (phone, purpose, code) => crypto.createHmac('sha256', JWT_SECRET)
-  .update(['passo-auth-otp:v1', phone, purpose, String(code)].join(':')).digest('hex');
-const safeHexEqual = (a, b) => typeof a === 'string' && typeof b === 'string' && /^[a-f0-9]{64}$/.test(a) && /^[a-f0-9]{64}$/.test(b) &&
-  crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 const normalizePhone = value => String(value || '').trim();
 
 function resolveAdminSecret() {
@@ -90,9 +87,7 @@ router.post('/verify-otp', authLimiter, async (req, res) => {
   if (isTestRecord && !testOtpRoleForPhone(testConfig, phone)) return res.status(400).json({ success: false, error: 'This verification code is expired. Request a new code.' });
   const attempt = await DB.prepare("UPDATE auth_otps SET attempts=attempts+1 WHERE id=? AND attempts<5 AND verified_at IS NULL AND expires_at>CURRENT_TIMESTAMP").run(otp.id);
   if (attempt.changes !== 1) return res.status(400).json({ success: false, error: 'This verification code is expired. Request a new code.' });
-  const validCode = isTestRecord
-    ? testOtpCodeMatches(testConfig, otp.code_hash, code, phone, purpose)
-    : safeHexEqual(otpCodeDigest(phone, purpose, code), otp.code_hash);
+  const validCode = matchesAuthOtp(otp.code_hash, phone, purpose, code);
   if (!validCode) return res.status(400).json({ success: false, error: 'Incorrect verification code.' });
   const token = crypto.randomBytes(32).toString('hex');
   await DB.prepare('UPDATE auth_otps SET verified_at=CURRENT_TIMESTAMP, verification_token_hash=?,attempts=0 WHERE id=?').run(sha256(token), otp.id);

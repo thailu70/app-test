@@ -2,7 +2,8 @@
 
 const crypto = require('crypto');
 const { DB } = require('../db');
-const { normalizePhone, getTestLoginOtpConfig, testOtpRoleForPhone, isConfiguredTestOtpRecord } = require('./test-login-otp');
+const { normalizePhone, getTestLoginOtpConfig } = require('./test-login-otp');
+const { matchesAuthOtp } = require('./auth-otp-code');
 
 const schemas = new WeakMap();
 const sha256 = value => crypto.createHash('sha256').update(String(value)).digest('hex');
@@ -266,10 +267,8 @@ async function queueOtp({ otpId, phone, code, db = DB, now = Date.now } = {}) {
     return { queued: false, reason: 'Enter a valid Ethiopian mobile number and active six-digit code.' };
   }
   const otp = await db.prepare('SELECT code_hash,purpose,expires_at,verified_at FROM auth_otps WHERE id=? AND phone=? LIMIT 1').get(otpId, normalized);
-  const staticTestRecord = isConfiguredTestOtpRecord(getTestLoginOtpConfig(), otp?.code_hash, normalized, 'LOGIN');
-  const dynamicCodeMatches = otp?.code_hash === sha256(codeValue);
   if (!otp || !['LOGIN', 'REGISTRATION', 'CARGO_REQUEST', 'GROUP_REQUEST'].includes(otp.purpose) || otp.verified_at || Date.parse(otp.expires_at) <= now() ||
-      (!staticTestRecord && !dynamicCodeMatches)) {
+      !matchesAuthOtp(otp.code_hash, normalized, otp.purpose, codeValue)) {
     return { queued: false, reason: 'Only active sign-in and public-request codes can use the phone gateway.' };
   }
   const device = await db.prepare('SELECT id,public_key FROM phone_sms_devices WHERE public_key IS NOT NULL AND sms_permission_granted=TRUE AND revoked_at IS NULL AND last_seen_at>? ORDER BY last_seen_at DESC LIMIT 1')

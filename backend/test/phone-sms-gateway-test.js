@@ -22,6 +22,7 @@ const { DB } = require('../src/db');
 const { initMasterDataSchema } = require('../src/services/master-data');
 const gateway = require('../src/services/phone-sms-gateway');
 const { sendOtpSms, sendTransactionalSms } = require('../src/services/afro-sms');
+const { otpCodeDigest } = require('../src/services/auth-otp-code');
 
 test('phone gateway sends encrypted OTPs and trip SMS to any valid Ethiopian number', async () => {
   await initMasterDataSchema(DB);
@@ -117,7 +118,9 @@ test('phone gateway sends encrypted OTPs and trip SMS to any valid Ethiopian num
 
   const otpPhone = '+251912000003', otpCode = '654321', otpExpiry = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   await DB.prepare('INSERT INTO auth_otps(id,phone,purpose,code_hash,expires_at) VALUES(?,?,?,?,?)')
-    .run('otp_non_pilot', otpPhone, 'LOGIN', crypto.createHash('sha256').update(otpCode).digest('hex'), otpExpiry);
+    .run('otp_non_pilot', otpPhone, 'LOGIN', otpCodeDigest(otpPhone, 'LOGIN', otpCode), otpExpiry);
+  const wrongCode = await gateway.queueOtp({ otpId: 'otp_non_pilot', phone: otpPhone, code: '654322', db: DB, now: () => now });
+  assert.equal(wrongCode.queued, false);
   assert.deepEqual(await gateway.queueOtp({ otpId: 'otp_non_pilot', phone: otpPhone, code: otpCode, db: DB, now: () => now }), { queued: true });
   const otpJob = await gateway.claimNextJob(device.deviceId, { db: DB });
   assert.ok(otpJob);
@@ -136,7 +139,7 @@ test('phone gateway sends encrypted OTPs and trip SMS to any valid Ethiopian num
     ['GROUP_REQUEST', 'group travel request', 'otp_group', '456789']
   ]) {
     await DB.prepare('INSERT INTO auth_otps(id,phone,purpose,code_hash,expires_at) VALUES(?,?,?,?,?)')
-      .run(id, otpPhone, purpose, crypto.createHash('sha256').update(code).digest('hex'), otpExpiry);
+      .run(id, otpPhone, purpose, otpCodeDigest(otpPhone, purpose, code), otpExpiry);
     assert.deepEqual(await gateway.queueOtp({ otpId: id, phone: otpPhone, code, db: DB, now: () => now + 2000 }), { queued: true });
     const publicRequestOtp = await gateway.claimNextJob(device.deviceId, { db: DB, now: () => now + 2000 });
     assert.ok(publicRequestOtp);
@@ -149,7 +152,7 @@ test('phone gateway sends encrypted OTPs and trip SMS to any valid Ethiopian num
 
   const retryPhone = '+251912000006', retryCode = '678901', retryId = 'otp_retry_after_sim_rejection';
   await DB.prepare('INSERT INTO auth_otps(id,phone,purpose,code_hash,expires_at) VALUES(?,?,?,?,?)')
-    .run(retryId, retryPhone, 'LOGIN', crypto.createHash('sha256').update(retryCode).digest('hex'), otpExpiry);
+    .run(retryId, retryPhone, 'LOGIN', otpCodeDigest(retryPhone, 'LOGIN', retryCode), otpExpiry);
   await gateway.queueOtp({ otpId: retryId, phone: retryPhone, code: retryCode, db: DB, now: () => now + 2500 });
   const rejectedAttempt = await gateway.claimNextJob(device.deviceId, { db: DB, now: () => now + 2500 });
   assert.ok(rejectedAttempt);
@@ -184,7 +187,7 @@ test('phone gateway sends encrypted OTPs and trip SMS to any valid Ethiopian num
   await gateway.savePilotSettings({ deliveryMode: 'AFRO_SMS', pilotNumbers: [] }, { db: DB });
   const fallbackPhone = '+251912000005', fallbackCode = '567890', fallbackId = 'otp_afro_fallback';
   await DB.prepare('INSERT INTO auth_otps(id,phone,purpose,code_hash,expires_at) VALUES(?,?,?,?,?)')
-    .run(fallbackId, fallbackPhone, 'LOGIN', crypto.createHash('sha256').update(fallbackCode).digest('hex'), otpExpiry);
+    .run(fallbackId, fallbackPhone, 'LOGIN', otpCodeDigest(fallbackPhone, 'LOGIN', fallbackCode), otpExpiry);
   const otpFallback = await sendOtpSms({ otpId: fallbackId, phone: fallbackPhone, code: fallbackCode,
     message: `PASSO sign-in verification code: ${fallbackCode}. It expires in 10 minutes. Do not share it.` }, {
     db: DB, fallbackSendSms: async () => ({ sent: false, error: 'Recipient is not on the provider trial allowlist.' })
